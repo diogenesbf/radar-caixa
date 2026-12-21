@@ -158,6 +158,21 @@ mark.crit { background: #ffc9c9; } mark.att { background: #ffe58a; } mark.inf { 
 .seg .on, .seg label:has(input:checked) { background: var(--brand-soft); color: var(--brand); }
 .seg input { display: none; }
 
+
+/* melhor recomendação por cidade */
+.cid-lista { display: grid; gap: 14px; }
+.cid-rec { margin-top: 0 !important; }
+.cid-rec-corpo { display: grid; grid-template-columns: minmax(280px, 1.1fr) 1fr; gap: 18px; align-items: start; }
+.cid-rec-corpo .op { box-shadow: none; }
+.cid-rec-lado > b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); margin-bottom: 6px; }
+.cid-rec-lado ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13.5px; }
+.cid-rec-lado li { margin-bottom: 3px; }
+.cid-alt { display: grid; grid-template-columns: 26px auto 1fr; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); margin-top: 6px; text-decoration: none; color: var(--ink); }
+.cid-alt:hover { border-color: var(--brand); }
+.cid-alt .pos { font-weight: 800; color: var(--ink-3); }
+.cid-alt small { display: block; color: var(--ink-2); }
+@media (max-width: 860px) { .cid-rec-corpo { grid-template-columns: 1fr; } }
+
 /* =========================================================================== explorar */
 .explorar { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 60px); }
 .filtros { background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; padding: 16px 16px 40px; }

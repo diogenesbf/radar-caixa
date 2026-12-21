@@ -18,6 +18,49 @@ function cartaoOportunidade(d) {
   </a>`;
 }
 
+let cidadeFonte = store.get('cidadeFonte', 'mandate');
+
+// Melhor recomendação de cada cidade: maior score entre os imóveis que não são de risco alto
+// (se a cidade só tiver risco alto, usa todos). Desempate: TIR da revenda, depois desconto.
+function melhoresPorCidade(lista) {
+  const g = Calc.gerais, grupos = new Map();
+  lista.forEach(d => { const k = cidKey(d); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(d); });
+  return [...grupos.entries()].map(([k, l]) => {
+    const seguros = l.filter(d => d.risco !== 'alto'), pool = seguros.length ? seguros : l;
+    const ord = pool.slice().sort((a, b) => b.score - a.score || (b.vTir ?? -9) - (a.vTir ?? -9) || (b.desc || 0) - (a.desc || 0));
+    const m = ord[0], porque = [];
+    porque.push(l.length === 1 ? 'único imóvel da cidade nesta seleção' : `maior score entre ${l.length} imóveis da cidade`);
+    if (seguros.length && seguros.length < l.length) porque.push(`${l.length - seguros.length} de risco alto ${l.length - seguros.length > 1 ? 'foram descartados' : 'foi descartado'}`);
+    if (!seguros.length) porque.push('atenção: todos os imóveis desta cidade são de risco alto');
+    if (m.vTir != null && m.vTir * 100 >= g.tir_alvo_pct) porque.push(`TIR de revenda estimada em ${pct(m.vTir, 0)} a.a., acima da sua meta de ${g.tir_alvo_pct}%`);
+    if (m.vs != null && m.vs <= -0.10) porque.push(`R$/m² ${pct(-m.vs, 0)} abaixo da mediana ${m.ref.nivel === "cidade" ? "da cidade" : "do bairro"}`);
+    if (m.fin) porque.push('aceita financiamento');
+    return { k, uf: l[0].uf, cid: l[0].cid, n: l.length, solidas: l.filter(d => d.seguro).length,
+      desc: mediana(l.map(d => d.desc).filter(x => x > 0)) || 0, melhor: m, alts: ord.slice(1, 3), porque };
+  });
+}
+
+function blocoCidade(c) {
+  return `<div class="card cid-rec">
+    <div class="card-h">
+      <div><h3>${esc(titulo(c.cid))} <span class="tag">${c.uf}</span></h3>
+        <small>${c.n} imóve${c.n > 1 ? 'is' : 'l'} · ${c.solidas} sólido${c.solidas === 1 ? '' : 's'} · desconto mediano ${n1.format(c.desc)}%</small></div>
+      <button class="btn sm" data-cidmapa="${esc(c.k)}">Ver todos no mapa →</button>
+    </div>
+    <div class="cid-rec-corpo">
+      ${cartaoOportunidade(c.melhor)}
+      <div class="cid-rec-lado">
+        <b>Por que este</b>
+        <ul>${c.porque.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+        ${c.alts.length ? `<b style="margin-top:10px">Alternativas na cidade</b>
+          ${c.alts.map((d, i) => `<a class="cid-alt" href="#/imovel/${d.id}"><span class="pos">${i + 2}º</span>${anel(d.score, 'sm')}
+            <div><b>${esc(nomeCurto(d))}</b><small>${fmtR(d.preco)}${d.desc ? ' · -' + n1.format(d.desc) + '%' : ''} · TIR ${pct(d.vTir, 0)} · risco ${RISCO_NOME[d.risco].toLowerCase()}</small></div></a>`).join('')}`
+          : '<p class="muted" style="margin-top:10px">Não há outra opção nesta cidade.</p>'}
+      </div>
+    </div>
+  </div>`;
+}
+
 function renderRadar() {
   garantirAnalise();
   const mand = DADOS.filter(d => d.int);
@@ -74,6 +117,22 @@ function renderRadar() {
     ${top.length ? `<div class="op-grid">${top.map(cartaoOportunidade).join('')}</div>`
       : `<div class="card empty">${radarFonte === 'favoritos' ? 'Você ainda não favoritou nenhum imóvel. Use a ★ na lista ou na ficha.' : 'Nada por aqui.'}</div>`}
 
+    <div class="card-h" style="margin-top:34px">
+      <div><h2>Melhor recomendação por cidade</h2>
+        <span class="sub">O imóvel de maior score em cada cidade, sem risco alto, com o motivo da escolha e as alternativas.</span></div>
+      <div class="seg" id="cidadeFonte">
+        <button data-f="mandate" class="${cidadeFonte === 'mandate' ? 'on' : ''}">Cidades do mandate</button>
+        <button data-f="todas" class="${cidadeFonte === 'todas' ? 'on' : ''}">Todas as cidades</button>
+      </div>
+    </div>
+    ${(() => {
+      const recs = melhoresPorCidade(cidadeFonte === 'todas' ? DADOS : mand)
+        .sort(cidadeFonte === 'todas' ? (a, b) => b.melhor.score - a.melhor.score : (a, b) => b.n - a.n);
+      const mostrar = cidadeFonte === 'todas' ? recs.slice(0, 20) : recs;
+      return `<div class="cid-lista">${mostrar.map(blocoCidade).join('')}</div>` +
+        (recs.length > mostrar.length ? `<p class="muted" style="margin-top:8px">Mostrando as 20 cidades com a melhor recomendação, de ${recs.length}. Use o Explorar para ver as outras.</p>` : '');
+    })()}
+
     <div class="grid g2" style="margin-top:24px">
       <div class="card">
         <div class="card-h"><h3>Cidades do mandate</h3><small>clique para ver no mapa</small></div>
@@ -102,6 +161,14 @@ function renderRadar() {
     const b = e.target.closest('button[data-f]'); if (!b) return;
     radarFonte = b.dataset.f; store.set('radarFonte', radarFonte); renderRadar();
   };
+  $('cidadeFonte').onclick = e => {
+    const b = e.target.closest('button[data-f]'); if (!b) return;
+    cidadeFonte = b.dataset.f; store.set('cidadeFonte', cidadeFonte); renderRadar();
+  };
+  $('vRadar').querySelectorAll('[data-cidmapa]').forEach(btn => btn.onclick = () => {
+    const base = cidadeFonte === 'todas' ? {} : filtrosMandate();
+    aplicarFiltros(Object.assign(base, { cidades: [btn.dataset.cidmapa] })); filtrar(); ir('#/explorar');
+  });
   $('radarCidades').onclick = e => {
     const tr = e.target.closest('tr[data-k]'); if (!tr) return;
     aplicarFiltros(Object.assign(filtrosMandate(), { cidades: [tr.dataset.k] })); filtrar(); ir('#/explorar');

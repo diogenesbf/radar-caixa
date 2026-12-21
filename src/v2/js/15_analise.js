@@ -16,7 +16,7 @@ function componentesScore(d) {
   return [
     { k: 'Desconto', v: desconto, max: 25, txt: d.desc ? `${n1.format(d.desc)}% abaixo da avaliação (50% ou mais = nota máxima)` : 'Sem desconto informado' },
     { k: 'Retorno na revenda', v: retorno, max: 25, txt: d.vTir == null ? 'Sem retorno positivo com as premissas atuais' : `TIR estimada ${pct(d.vTir, 0)} a.a. (nota máxima em ${2 * g.tir_alvo_pct}% a.a.)` },
-    { k: 'Preço vs. comparáveis', v: mercado, max: 20, txt: d.vs == null ? 'Poucos imóveis parecidos para comparar (nota neutra)' : `R$/m² ${pct(Math.abs(d.vs), 0)} ${d.vs < 0 ? 'abaixo' : 'acima'} da mediana do ${d.ref.nivel} (${d.ref.n} imóveis Caixa)` },
+    { k: 'Preço vs. comparáveis', v: mercado, max: 20, txt: d.vs == null ? 'Poucos imóveis parecidos para comparar (nota neutra)' : `R$/m² ${pct(Math.abs(d.vs), 0)} ${d.vs < 0 ? 'abaixo' : 'acima'} da mediana ${d.ref.nivel === "cidade" ? "da cidade" : "do bairro"} (${d.ref.n} imóveis Caixa)` },
     { k: 'Segurança e liquidez', v: seguranca, max: 30, txt: `${d.mod}${d.fin ? ', aceita financiamento' : ', só à vista'}, ${d.tipo.toLowerCase()}${d.apriv >= 15 ? '' : ', área não informada'}` },
   ];
 }
@@ -43,7 +43,7 @@ function sinais(d) {
     add('medio', 'Desconto muito alto', `Desconto de ${n1.format(d.desc)}%. Descontos assim podem esconder ocupação, imóvel deteriorado, área divergente ou dívidas.`, 'Verifique ocupação e estado (visita externa, vizinhos, síndico).');
 
   if (d.vs != null) {
-    const ref = `mediana de ${d.ref.n} imóveis Caixa parecidos no ${d.ref.nivel}`;
+    const ref = `mediana de ${d.ref.n} imóveis Caixa parecidos ${d.ref.nivel === "cidade" ? "na cidade" : "no bairro"}`;
     if (d.vs <= -0.35) add('medio', 'Muito abaixo dos comparáveis', `R$/m² ${pct(-d.vs, 0)} abaixo da ${ref}. Pode ser oportunidade real ou sinal de problema.`, 'Entenda o motivo antes de comemorar.');
     else if (d.vs <= -0.10) add('bom', 'Abaixo dos comparáveis', `R$/m² ${pct(-d.vs, 0)} abaixo da ${ref}.`);
     else if (d.vs >= 0.15) add('medio', 'Acima dos comparáveis', `R$/m² ${pct(d.vs, 0)} acima da ${ref}. A margem de revenda tende a ser menor.`);
