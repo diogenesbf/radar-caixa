@@ -35,6 +35,24 @@ Com o pré-filtro, cada execução leva poucos minutos, porque só os imóveis n
 As consultas ficam salvas em `data/cache_geocode.json`, então cada execução continua de onde a anterior parou.
 Pontos sobrepostos são agrupados; clique no grupo para expandir.
 
+## Viabilidade
+
+A aba **Viabilidade** (ou o botão "Calcular" na lista) simula dois cenários para cada imóvel:
+
+- **Revenda (flip):** lucro líquido, TIR anual, retorno no período, capital necessário e o
+  **preço máximo** que ainda entrega a TIR alvo. Mostra também a memória de cálculo completa
+  (comissão, ITBI, cartório, reforma, condomínio/IPTU, corretagem, IR sobre ganho de capital
+  e financiamento SAC/PRICE) e uma tabela de sensibilidade (preço de venda × prazo).
+- **Aluguel:** aluguel estimado, sobra mensal, rentabilidade bruta e líquida, payback, TIR com
+  venda no fim do horizonte e um gráfico do patrimônio comparado a aplicar o mesmo dinheiro.
+
+As premissas padrão ficam em `viabilidade` no `src/mandates.py`. Na página dá para mudar as
+gerais (valem para todos) e as de cada imóvel (preço/lance, revenda, aluguel, reforma, débitos,
+desocupação); tudo fica salvo no navegador. A lista ganha as colunas **Lucro rev.** e **TIR rev.**
+e o filtro **TIR revenda mín.**
+
+São estimativas para triagem. Antes de dar lance, confira o edital, a matrícula e a situação de ocupação.
+
 ## Outros scripts
 
 - `src/filtrar_imoveis.py` lista os imóveis dentro do mandate e salva `data/imoveis_filtrados.csv`.

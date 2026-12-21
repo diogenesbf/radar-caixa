@@ -32,6 +32,7 @@ from mandates import MANDATE
 
 CACHE_FILE = DATA_DIR / "cache_geocode.json"
 TEMPLATE = Path(__file__).resolve().parent / "template_dashboard.html"
+VIABILIDADE_JS = Path(__file__).resolve().parent / "viabilidade.js"
 OUTPUT_HTML = ROOT / "index.html"
 
 INTERVALO_NOMINATIM = 1.1  # política do OpenStreetMap: no máximo 1 requisição por segundo
@@ -309,7 +310,8 @@ def gerar_html(df: pd.DataFrame) -> None:
 
     html = (TEMPLATE.read_text(encoding="utf-8")
             .replace("/*__DADOS__*/[]", dados_json)
-            .replace("/*__META__*/{}", meta_json))
+            .replace("/*__META__*/{}", meta_json)
+            .replace("/*__VIABILIDADE_JS__*/", VIABILIDADE_JS.read_text(encoding="utf-8")))
     OUTPUT_HTML.write_text(html, encoding="utf-8")
     print(f"\nDashboard gerado em: {OUTPUT_HTML} ({len(registros)} imóveis, "
           f"{OUTPUT_HTML.stat().st_size / 1e6:.1f} MB)")

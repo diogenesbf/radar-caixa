@@ -100,6 +100,66 @@
   .popup b { color: var(--azul); }
   .popup .desc { color: var(--sub); font-size: 11px; max-width: 260px; white-space: normal; margin: 4px 0; }
 
+
+  [hidden] { display: none !important; }
+  /* ---------- abas */
+  .abas { display: flex; gap: 4px; }
+  .abas button { background: transparent; color: #cfe3f5; border: 1px solid transparent; border-radius: 6px; padding: 5px 12px; font-weight: 600; }
+  .abas button:hover { color: #fff; border-color: rgba(255,255,255,.35); }
+  .abas button.on { background: #fff; color: var(--azul); }
+  #abaViab { height: calc(100vh - 52px); overflow-y: auto; padding: 12px 16px 30px; }
+  button.calc { padding: 2px 8px; font-size: 11px; }
+
+  /* ---------- viabilidade */
+  :root { --serie-1: #2a78d6; --serie-2: #eb6834; --good: #0ca30c; --warning: #fab219; --critical: #d03b3b; }
+  .v-topo { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 12px; }
+  .v-nav { display: flex; gap: 6px; align-items: center; }
+  .v-resumo { flex: 1; min-width: 280px; background: var(--card); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 12px; line-height: 1.6; }
+  .v-resumo .prec { margin-left: 6px; }
+  .v-grid { display: grid; grid-template-columns: 300px 1fr; gap: 12px; align-items: start; }
+  .v-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .v-card { background: var(--card); border: 1px solid var(--borda); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; min-width: 0; }
+  .v-card h3 { margin: 0 0 6px; font-size: 14px; }
+  .v-premissas { position: sticky; top: 0; max-height: calc(100vh - 80px); overflow-y: auto; }
+  .v-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+  .v-form .chk { grid-column: 1 / -1; }
+  .v-form input::placeholder { color: #9ca3af; }
+  .v-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .v-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0 10px; }
+  .v-kpi { border: 1px solid var(--borda); border-radius: 6px; padding: 6px 9px; }
+  .v-kpi span { display: block; font-size: 11px; color: var(--sub); }
+  .v-kpi b { display: block; font-size: 16px; color: var(--txt); }
+  .v-kpi small { display: block; font-size: 10.5px; color: var(--sub); }
+  .status { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 12px; padding: 3px 9px; border-radius: 12px; border: 1px solid; }
+  .status i { font-style: normal; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: #fff; font-size: 11px; }
+  .status.good { color: #166534; border-color: var(--good); background: #eefbea; } .status.good i { background: var(--good); }
+  .status.warning { color: #7a5200; border-color: var(--warning); background: #fff7e0; } .status.warning i { background: var(--warning); color: #3d2a00; }
+  .status.critical { color: #9b1c1c; border-color: var(--critical); background: #fdeeee; } .status.critical i { background: var(--critical); }
+  .v-tab { width: 100%; border-collapse: collapse; }
+  .v-tab td, .v-tab th { padding: 4px 6px; border-bottom: 1px solid #f0f2f5; white-space: nowrap; }
+  .v-tab th { position: static; cursor: default; }
+  .v-tab td.neg { color: #6b7280; }
+  .v-tab tr.forte td { font-weight: 700; border-top: 2px solid var(--borda); color: var(--txt); }
+  .v-sens td.num { font-weight: 600; }
+  .v-sens td.s-good { background: #eefbea; color: #166534; }
+  .v-sens td.s-warning { background: #fff7e0; color: #7a5200; }
+  .v-sens td.s-critical { background: #fdeeee; color: #9b1c1c; }
+  .v-sens td.atual { outline: 2px solid var(--txt); outline-offset: -2px; }
+  .v-grafico svg { width: 100%; max-width: 860px; height: auto; display: block; }
+  .v-grafico .grade { stroke: #eceef1; stroke-width: 1; }
+  .v-grafico .grade.zero { stroke: #c9ced6; }
+  .v-grafico .eixo { fill: #6b7280; font-size: 11px; }
+  .v-grafico .rotulo { fill: var(--txt); font-size: 12px; font-weight: 600; }
+  .v-grafico .cursor { stroke: #9ca3af; stroke-width: 1; stroke-dasharray: 3 3; }
+  .v-legenda { display: flex; gap: 14px; font-size: 12px; margin-bottom: 4px; }
+  .v-legenda i, .v-tip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  .v-tip { position: absolute; background: #fff; border: 1px solid var(--borda); border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.12); padding: 7px 10px; font-size: 12px; pointer-events: none; min-width: 210px; }
+  .v-tip div { display: flex; align-items: center; gap: 4px; }
+  .v-tip div b { margin-left: auto; padding-left: 10px; }
+  .v-aviso { background: #fff7e0; border: 1px solid #f3d58a; border-radius: 6px; padding: 8px 10px; }
+  @media (max-width: 1100px) { .v-dupla { grid-template-columns: 1fr; } }
+  @media (max-width: 860px) { .v-grid { grid-template-columns: 1fr; } .v-premissas { position: static; max-height: none; } #abaViab { height: auto; } }
+
   @media (max-width: 860px) {
     #toggleFiltros { display: inline-block; }
     .layout { grid-template-columns: 1fr; height: auto; }
@@ -114,12 +174,13 @@
 <header>
   <button id="toggleFiltros" class="mini">☰ Filtros</button>
   <h1>Radar <span>Caixa</span></h1>
+  <nav class="abas"><button id="tabImoveis" class="on">Imóveis</button><button id="tabViab">Viabilidade</button></nav>
   <div class="info" id="infoListas"></div>
   <div class="sp"></div>
   <div class="info" id="infoGerado"></div>
 </header>
 
-<div class="layout">
+<div class="layout" id="abaImoveis">
   <aside id="painel">
     <div class="acoes">
       <button class="prim" id="btnMandate" title="Aplica os critérios do mandates.py">Padrão do mandate</button>
@@ -157,6 +218,7 @@
         </div>
         <div class="row2">
           <div><label class="lbl">Desconto mín. (%)</label><input type="number" id="fDescMin" step="1" min="0" max="100"></div>
+          <div><label class="lbl" title="TIR estimada da revenda (aba Viabilidade)">TIR revenda mín. (% a.a.)</label><input type="number" id="fTirMin" step="1"></div>
           <div><label class="lbl">R$/m² máx.</label><input type="number" id="fM2Max" step="100" min="0"></div>
         </div>
         <div class="row2">
@@ -230,6 +292,8 @@
             <th data-ord="aval" class="num">Avaliação</th>
             <th data-ord="desc" class="num">Desc.</th>
             <th data-ord="m2" class="num">R$/m²</th>
+            <th data-ord="vLucro" class="num" title="Lucro estimado na revenda (premissas da aba Viabilidade)">Lucro rev.</th>
+            <th data-ord="vTir" class="num" title="TIR anual estimada na revenda">TIR rev.</th>
             <th data-ord="mod">Modalidade</th>
             <th>Info</th>
             <th></th>
@@ -241,6 +305,7 @@
     </div>
   </main>
 </div>
+<section id="abaViab" hidden></section>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
@@ -320,7 +385,7 @@ function lerFiltros() {
     cidades: [...checados('fCidades')], tipos: [...checados('fTipos')], mods: [...checados('fMods')],
     prec: [...checados('fPrec')],
     fin: (document.querySelector('input[name=fin]:checked') || {}).value || '',
-    precoMin: num('fPrecoMin'), precoMax: num('fPrecoMax'), descMin: num('fDescMin'), m2Max: num('fM2Max'),
+    precoMin: num('fPrecoMin'), precoMax: num('fPrecoMax'), descMin: num('fDescMin'), tirMin: num('fTirMin'), m2Max: num('fM2Max'),
     avalMin: num('fAvalMin'), avalMax: num('fAvalMax'),
     qtoMin: num('fQtoMin'), vagMin: num('fVagMin'), areaMin: num('fAreaMin'), areaMax: num('fAreaMax'),
   };
@@ -335,7 +400,7 @@ function aplicarFiltros(f) {
   marcar('fTipos', new Set(f.tipos || []));
   marcar('fMods', new Set(f.mods || []));
   marcar('fPrec', new Set(f.prec || Object.keys(PREC)));
-  setv('fPrecoMin', f.precoMin); setv('fPrecoMax', f.precoMax); setv('fDescMin', f.descMin); setv('fM2Max', f.m2Max);
+  setv('fPrecoMin', f.precoMin); setv('fPrecoMax', f.precoMax); setv('fDescMin', f.descMin); setv('fTirMin', f.tirMin); setv('fM2Max', f.m2Max);
   setv('fAvalMin', f.avalMin); setv('fAvalMax', f.avalMax);
   setv('fQtoMin', f.qtoMin); setv('fVagMin', f.vagMin); setv('fAreaMin', f.areaMin); setv('fAreaMax', f.areaMax);
   filtrarListaCidades();
@@ -410,6 +475,7 @@ function popupHTML(d) {
     <div class="desc">${esc(d.descr)}</div>
     <small>${esc(d.mod)} · ${d.fin ? 'aceita financiamento' : 'à vista'}<br>Local: ${PREC[d.prec || '']}</small><br>
     <a class="ver" href="${esc(linkImovel(d))}" target="_blank" rel="noopener">Abrir na Caixa ↗</a>
+    · <a class="ver" href="#" data-calc="${d._i}">Viabilidade →</a>
   </div>`;
 }
 
@@ -428,6 +494,7 @@ function passa(d, f, ctx) {
   if (f.precoMin != null && d.preco < f.precoMin) return false;
   if (f.precoMax != null && d.preco > f.precoMax) return false;
   if (f.descMin != null && (d.desc || 0) < f.descMin) return false;
+  if (f.tirMin != null && (d.vTir == null || d.vTir * 100 < f.tirMin)) return false;
   if (f.m2Max != null && (!d.m2 || d.m2 > f.m2Max)) return false;
   if (f.avalMin != null && d.aval < f.avalMin) return false;
   if (f.avalMax != null && d.aval > f.avalMax) return false;
@@ -514,10 +581,12 @@ function renderTabela() {
       <td class="num">${fmtR(d.aval)}</td>
       <td class="num">${d.desc ? `<span class="badge" style="background:${corDesc(d.desc)}1f;color:${corDesc(d.desc)}">-${d.desc.toFixed(1)}%</span>` : '–'}</td>
       <td class="num">${d.m2 ? n0.format(d.m2) : '–'}</td>
+      <td class="num">${d.vLucro == null ? '–' : brl.format(d.vLucro)}</td>
+      <td class="num">${d.vTir == null ? '–' : (d.vTir * 100).toFixed(0) + '%'}</td>
       <td>${esc(d.mod)}</td>
       <td>${d.fin ? '<span class="tag fin">Financia</span> ' : ''}${d.int ? '<span class="tag int">Mandate</span> ' : ''}<span class="prec" title="Precisão da localização">${d.lat ? '📍' + (d.prec === 'endereco' ? '' : '≈' + d.prec) : 'sem mapa'}</span></td>
-      <td><a class="ver" href="${esc(linkImovel(d))}" target="_blank" rel="noopener">Ver ↗</a></td>
-    </tr>`).join('') : `<tr><td colspan="13" class="vazio">Nenhum imóvel com esses filtros.</td></tr>`;
+      <td><a class="ver" href="${esc(linkImovel(d))}" target="_blank" rel="noopener">Ver ↗</a> <button class="calc" data-calc="${d._i}" title="Abrir na aba Viabilidade">Calcular</button></td>
+    </tr>`).join('') : `<tr><td colspan="15" class="vazio">Nenhum imóvel com esses filtros.</td></tr>`;
 
   $('pag').innerHTML = total > 1 ? `
     <button class="mini" data-p="0" ${pagina === 0 ? 'disabled' : ''}>«</button>
@@ -543,7 +612,7 @@ function exportarCSV() {
   const cols = [['Nº imóvel', 'id'], ['UF', 'uf'], ['Cidade', 'cid'], ['Bairro', 'bai'], ['Endereço', 'end'], ['Tipo', 'tipo'],
     ['Quartos', 'qto'], ['Vagas', 'vag'], ['Área privativa', 'apriv'], ['Área terreno', 'aterr'], ['Preço', 'preco'],
     ['Avaliação', 'aval'], ['Desconto %', 'desc'], ['R$/m²', 'm2'], ['Modalidade', 'mod'], ['Financiamento', 'fin'],
-    ['Precisão local', 'prec'], ['Lat', 'lat'], ['Lng', 'lng'], ['Descrição', 'descr'], ['Link', 'link']];
+    ['Lucro revenda (est.)', 'vLucro'], ['TIR revenda a.a. (est.)', 'vTir'], ['Precisão local', 'prec'], ['Lat', 'lat'], ['Lng', 'lng'], ['Descrição', 'descr'], ['Link', 'link']];
   const cel = v => {
     if (v === true) return 'Sim'; if (v === false) return 'Não';
     if (typeof v === 'number') return String(v).replace('.', ',');
@@ -631,9 +700,36 @@ $('tbody').addEventListener('click', e => {
   }
 });
 
+// ------------------------------------------------------------------ abas
+function mostrarAba(viab) {
+  $('abaImoveis').hidden = viab; $('abaViab').hidden = !viab;
+  $('tabImoveis').classList.toggle('on', !viab); $('tabViab').classList.toggle('on', viab);
+  if (!viab) {
+    if (Viab.precisaRecalcularLista()) { Viab.calcularLista(); filtrar({ ajustarMapa: false }); }
+    map.invalidateSize();
+  }
+  store.set('aba', viab ? 'viab' : 'imoveis');
+}
+function abrirViabilidade(i) { Viab.abrir(i); mostrarAba(true); window.scrollTo(0, 0); }
+$('tabImoveis').onclick = () => mostrarAba(false);
+$('tabViab').onclick = () => {
+  const id = Viab.atualId(), d = DADOS.find(x => String(x.id) === String(id)) || visiveis[0] || DADOS[0];
+  abrirViabilidade(d._i);
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-calc]');
+  if (b) { e.preventDefault(); e.stopPropagation(); abrirViabilidade(+b.dataset.calc); }
+}, true);
+</script>
+<script>
+/*__VIABILIDADE_JS__*/
+</script>
+<script>
 // ------------------------------------------------------------------ início
+Viab.calcularLista();
 aplicarFiltros(store.get('filtros', null) || filtrosMandate());
 filtrar();
+if (store.get('aba', '') === 'viab') $('tabViab').click();
 </script>
 </body>
 </html>
