@@ -130,7 +130,8 @@ const Guia = (() => {
           <a href="#/guia/glossario"><span class="n">A</span>Glossário</a>
         </aside>
         <div>
-          <div class="card" style="margin-bottom:20px">
+          <div class="guia-intro">
+            <span class="eyebrow">Guia do leilão · 11 etapas</span>
             <h2>Do radar à chave na mão</h2>
             <p class="sub" style="margin-top:8px">Comprar imóvel da Caixa pode render muito, mas o desconto existe porque há riscos: ocupação, dívidas, documentação e o estado do imóvel. Este guia mostra o caminho completo e onde cada ferramenta do Radar ajuda.</p>
             <div class="callout warning" style="margin-top:10px">Material educativo e genérico. As regras mudam por edital, modalidade e município. Para casos com ônus, ações judiciais ou ocupação, consulte um advogado especializado.</div>

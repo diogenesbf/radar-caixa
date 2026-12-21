@@ -4,9 +4,9 @@ let radarFonte = store.get('radarFonte', 'mandate');
 function cartaoOportunidade(d) {
   const vs = d.vs == null ? '<b class="muted">–</b>' : `<b class="${d.vs < 0 ? 'vs-neg' : 'vs-pos'}">${d.vs < 0 ? '−' : '+'}${pct(Math.abs(d.vs), 0)}</b>`;
   return `<a class="op" href="#/imovel/${d.id}">
-    <div class="op-top">${anel(d.score)}
-      <div class="t"><b>${esc(nomeCurto(d))}</b><small class="muted">${esc(titulo(d.cid))}/${d.uf} · ${esc(d.end)}</small></div>
-      ${favoritos.has(idImovel(d)) ? '<span style="color:var(--accent)">★</span>' : ''}</div>
+    <div class="op-top">${anel(d)}
+      <div class="t"><span class="eyebrow">Nº ${d.id}</span><b>${esc(nomeCurto(d))}</b><small class="muted">${esc(titulo(d.cid))}/${d.uf} · ${esc(d.end)}</small></div>
+      ${favoritos.has(idImovel(d)) ? '<span style="color:var(--warning)" title="Favorito">★</span>' : ''}</div>
     <div class="op-preco"><b>${fmtR(d.preco)}</b>${d.desc ? `<span class="tag good">-${n1.format(d.desc)}%</span><s>${fmtR(d.aval)}</s>` : ''}</div>
     <div class="op-metrics">
       <div><span>TIR revenda</span><b>${pct(d.vTir, 0)}</b></div>
@@ -39,29 +39,30 @@ function renderRadar() {
   const maxDesc = Math.max(...linhasCid.map(l => l.desc), 1);
 
   $('vRadar').innerHTML = `
-    <div class="hero">
-      <div style="position:relative;z-index:1">
-        <h1>${solidas.length ? `<em>${solidas.length}</em> oportunidades sólidas` : 'Nenhuma oportunidade sólida'} no seu mandate</h1>
-        <p>Imóveis da Caixa que passam nos seus critérios, com bom score e sem risco alto. Comece por elas, confira a viabilidade e verifique matrícula e edital antes de dar o lance.</p>
+    <section class="abertura">
+      <div>
+        <span class="eyebrow">Listas da Caixa de ${esc(Object.values(listas)[0] || '–')} · ${Object.keys(listas).join(' + ')}</span>
+        <h1>${solidas.length ? `<em>${solidas.length}</em> imóveis sólidos` : 'Nenhum imóvel sólido'} dentro do seu mandate</h1>
+        <p>Imóveis que passam nos seus critérios, com score de 65 ou mais e sem risco alto. Comece por eles: simule a viabilidade e leia matrícula e edital antes de dar o lance.</p>
         <div class="acts">
-          <a class="btn accent" href="#/explorar">Explorar no mapa →</a>
+          <a class="btn prim" href="#/explorar">Abrir no mapa</a>
           <a class="btn" href="#/guia">Como funciona um leilão</a>
         </div>
       </div>
-      <div class="hero-stats">
-        <div><b>${n0.format(mand.length)}</b><span>imóveis no mandate</span></div>
-        <div><b>${n0.format(DADOS.length)}</b><span>imóveis nas listas (${Object.keys(listas).join(' + ')})</span></div>
-        <div><b>${tirs.length ? pct(mediana(tirs), 0) : '–'}</b><span>TIR mediana na revenda</span></div>
-        <div><b>${Object.values(listas)[0] || '–'}</b><span>data das listas da Caixa</span></div>
+      <div class="quadro">
+        <div><b>${n0.format(mand.length)}</b><span>no mandate</span></div>
+        <div><b>${n0.format(DADOS.length)}</b><span>nas listas</span></div>
+        <div><b>${tirs.length ? pct(mediana(tirs), 0) : '–'}</b><span>TIR mediana (revenda)</span></div>
+        <div><b>${n1.format(mediana(mand.map(d => d.desc).filter(x => x > 0)) || 0)}%</b><span>desconto mediano</span></div>
       </div>
-    </div>
+    </section>
 
-    <div class="jornada">
-      <a href="#/explorar"><span class="n">1</span><div><b>Encontre</b><small>Filtre por cidade, preço, score e risco no mapa.</small></div></a>
-      <a href="${top[0] ? '#/imovel/' + top[0].id + '/viabilidade' : '#/explorar'}"><span class="n">2</span><div><b>Analise</b><small>Simule revenda e aluguel e defina seu lance máximo.</small></div></a>
-      <a href="${top[0] ? '#/imovel/' + top[0].id + '/documentos' : '#/guia'}"><span class="n">3</span><div><b>Verifique</b><small>Envie matrícula e edital (PDF ou Markdown) para análise.</small></div></a>
-      <a href="#/guia"><span class="n">4</span><div><b>Compre com segurança</b><small>Siga o passo a passo do leilão até a posse.</small></div></a>
-    </div>
+    <nav class="jornada" aria-label="Etapas">
+      <a href="#/explorar"><span class="n">Passo 1</span><b>Encontre</b><small>Filtre por cidade, preço, score e risco.</small></a>
+      <a href="${top[0] ? '#/imovel/' + top[0].id + '/viabilidade' : '#/explorar'}"><span class="n">Passo 2</span><b>Analise</b><small>Simule revenda e aluguel e defina o lance máximo.</small></a>
+      <a href="${top[0] ? '#/imovel/' + top[0].id + '/documentos' : '#/guia'}"><span class="n">Passo 3</span><b>Verifique</b><small>Envie matrícula e edital para o resumo automático.</small></a>
+      <a href="#/guia"><span class="n">Passo 4</span><b>Compre</b><small>Siga o passo a passo do leilão até a posse.</small></a>
+    </nav>
 
     <div class="card-h">
       <div><h2>Melhores oportunidades</h2><span class="sub">Ordenadas pelo score de oportunidade.</span></div>

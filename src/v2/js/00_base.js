@@ -112,12 +112,13 @@ function rotear() {
 }
 window.addEventListener('hashchange', rotear);
 
-// Anel de score (SVG) reaproveitado em vários lugares
-function anel(score, tam = '') {
-  const r = 16, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, score || 0));
-  const cor = v >= 70 ? 'var(--good)' : v >= 50 ? 'var(--warning)' : 'var(--critical)';
-  return `<div class="ring ${tam}" title="Score de oportunidade: ${Math.round(v)}/100"><svg viewBox="0 0 40 40">
-    <circle cx="20" cy="20" r="${r}" fill="none" stroke="var(--line-2)" stroke-width="4"/>
-    <circle cx="20" cy="20" r="${r}" fill="none" stroke="${cor}" stroke-width="4" stroke-linecap="round"
-      stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}"/></svg><b>${Math.round(v)}</b></div>`;
+// Score: número + 4 segmentos (desconto, retorno, mercado, segurança), cada um com largura = peso máximo
+function anel(d, tam = '') {
+  const obj = typeof d === 'object' && d;
+  const v = Math.round(obj ? d.score : d || 0);
+  const comps = obj && typeof componentesScore === 'function' ? componentesScore(d) : [{ k: 'Score', v, max: 100 }];
+  const cls = v >= 70 ? 'alto' : v >= 50 ? 'medio' : 'baixo';
+  const tip = `Score ${v}/100 · ` + comps.map(c => `${c.k} ${Math.round(c.v)}/${c.max}`).join(' · ');
+  return `<div class="score ${tam} ${cls}" title="${esc(tip)}"><b>${v}</b><span class="seg">${comps.map(c =>
+    `<i style="flex:${c.max};--f:${(c.v / c.max * 100).toFixed(0)}%"></i>`).join('')}</span></div>`;
 }
