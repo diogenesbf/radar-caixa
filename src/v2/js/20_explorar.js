@@ -82,12 +82,16 @@ function iniciarMapa() {
   if (map) return;
   map = L.map('map', { preferCanvas: true }).setView([-15.5, -45], 5);
   // tile.openstreetmap.org bloqueia (403) páginas via file:// e o CARTO passou a exigir chave: usamos Esri
+  // Esri publica os nomes (cidades, bairros, ruas) numa camada separada do fundo claro/satélite:
+  // por isso "Claro" e "Satélite" levam a camada de rótulos por cima.
+  const esri = (svc, o = {}) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${svc}/MapServer/tile/{z}/{y}/{x}`,
+    Object.assign({ maxZoom: 19, attribution: 'Tiles &copy; Esri' }, o));
   const camadas = {
-    'Ruas': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }),
-    'Claro': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 19, attribution: 'Tiles &copy; Esri' }),
-    'Satélite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }),
+    'Ruas (com nomes)': esri('World_Street_Map'),
+    'Claro': L.layerGroup([esri('Canvas/World_Light_Gray_Base', { maxNativeZoom: 16 }), esri('Canvas/World_Light_Gray_Reference', { maxNativeZoom: 16 })]),
+    'Satélite': L.layerGroup([esri('World_Imagery'), esri('Reference/World_Boundaries_and_Places')]),
   };
-  camadas['Claro'].addTo(map);
+  camadas['Ruas (com nomes)'].addTo(map);
   L.control.layers(camadas).addTo(map);
   cluster = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 45, showCoverageOnHover: false });
   map.addLayer(cluster);
