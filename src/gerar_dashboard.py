@@ -1,16 +1,165 @@
+"""Gera o index.html (dashboard com mapa + filtros) a partir das listas da Caixa.
+
+Geocodificação em níveis, para que TODO imóvel apareça no mapa:
+  1. cidade   -> sempre (1 consulta por cidade)
+  2. endereço -> rua + número, só para o pré-filtro "geo_detalhada" + mandate (ou todos, com --todos-enderecos)
+  3. bairro   -> quando não há/não se achou a rua; 1 consulta compartilhada pelo bairro todo.
+                 Se o bairro não existe no OpenStreetMap, tenta o nome simplificado e depois a
+                 rua de um imóvel dele (sem número) como ponto aproximado
+Cada imóvel usa o nível mais preciso disponível. O cache (data/cache_geocode.json) é por
+consulta, então as execuções seguintes continuam de onde pararam.
+
+Uso:
+    python src/gerar_dashboard.py                 # geocodifica por até 20 min e gera o HTML
+    python src/gerar_dashboard.py --minutos 0     # sem limite de tempo (geocodifica tudo)
+    python src/gerar_dashboard.py --todos-enderecos  # rua exata também para fora do mandate
+    python src/gerar_dashboard.py --sem-geo       # só regenera o HTML com o cache atual
+    python src/gerar_dashboard.py --refazer-falhas  # tenta de novo consultas que falharam
+"""
+import argparse
 import json
+import re
 import time
+import unicodedata
 from pathlib import Path
+
 import pandas as pd
+from geopy.distance import distance
 from geopy.geocoders import Nominatim
 
-DATA_DIR = Path("data")
-INPUT_CSV = DATA_DIR / "imoveis_filtrados.csv"
-CACHE_FILE = DATA_DIR / "cache_coordenadas.json"
-OUTPUT_HTML = Path("index.html")
+from filtrar_imoveis import ESTADOS, ROOT, DATA_DIR, carregar_todos, data_geracao
+from mandates import MANDATE
 
-# Limite de novas consultas por execução (para não sofrer bloqueio do OpenStreetMap)
-MAX_NOVAS_GEOCODIFICACOES = 50
+CACHE_FILE = DATA_DIR / "cache_geocode.json"
+TEMPLATE = Path(__file__).resolve().parent / "template_dashboard.html"
+OUTPUT_HTML = ROOT / "index.html"
+
+INTERVALO_NOMINATIM = 1.1  # política do OpenStreetMap: no máximo 1 requisição por segundo
+RAIO_MAX_KM = {"SAO PAULO": 50}  # distância máxima aceita entre o resultado e o centro da cidade
+RAIO_PADRAO_KM = 30
+
+NOME_ESTADO = {
+    "AC": "Acre", "AL": "Alagoas", "AP": "Amapá", "AM": "Amazonas", "BA": "Bahia",
+    "CE": "Ceará", "DF": "Distrito Federal", "ES": "Espírito Santo", "GO": "Goiás",
+    "MA": "Maranhão", "MT": "Mato Grosso", "MS": "Mato Grosso do Sul", "MG": "Minas Gerais",
+    "PA": "Pará", "PB": "Paraíba", "PR": "Paraná", "PE": "Pernambuco", "PI": "Piauí",
+    "RJ": "Rio de Janeiro", "RN": "Rio Grande do Norte", "RS": "Rio Grande do Sul",
+    "RO": "Rondônia", "RR": "Roraima", "SC": "Santa Catarina", "SP": "São Paulo",
+    "SE": "Sergipe", "TO": "Tocantins",
+}
+
+
+# ---------------------------------------------------------------- chaves / limpeza
+
+def _norm(s: str) -> str:
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", s).strip().upper()
+
+
+def limpar_endereco(end: str):
+    """'RUA X, N. 67, Apto 13, BL 4' -> ('RUA X', '67'). Descarta apto/bloco/lote etc."""
+    partes = [p.strip() for p in str(end).split(",")]
+    rua = partes[0] if partes else ""
+    numero = ""
+    for p in partes[1:]:
+        m = re.match(r"^N[º°.]?\s*(\d+)", p, flags=re.IGNORECASE)
+        if m:
+            numero = m.group(1)
+            break
+    return rua, numero
+
+
+def chave_cidade(uf, cidade):
+    return f"cidade|{uf}|{_norm(cidade)}"
+
+
+def chave_bairro(uf, cidade, bairro):
+    return f"bairro|{uf}|{_norm(cidade)}|{_norm(bairro)}"
+
+
+def chave_bairro_alt(uf, cidade, bairro):
+    """2ª tentativa do bairro: nome simplificado ou a rua de um imóvel dele."""
+    return f"bairro2|{uf}|{_norm(cidade)}|{_norm(bairro)}"
+
+
+ABREVIACOES = {
+    "LOT": "LOTEAMENTO", "JD": "JARDIM", "JDIM": "JARDIM", "VL": "VILA", "PQ": "PARQUE", "PRQ": "PARQUE",
+    "CJ": "CONJUNTO", "CONJ": "CONJUNTO", "HAB": "HABITACIONAL", "RES": "RESIDENCIAL", "RESID": "RESIDENCIAL",
+    "STA": "SANTA", "STO": "SANTO", "CH": "CHACARA", "CHAC": "CHACARA", "N SRA": "NOSSA SENHORA",
+}
+PREFIXOS = r"^(CONJUNTO HABITACIONAL|CONJUNTO RESIDENCIAL|CONJUNTO|LOTEAMENTO SOCIAL|LOTEAMENTO|RESIDENCIAL|CONDOMINIO|PARQUE RESIDENCIAL|JARDIM RESIDENCIAL)\s+"
+
+
+def variantes_bairro(bairro: str) -> list:
+    """'LOT SOL NASCENTE II (X)' -> ['LOTEAMENTO SOL NASCENTE', 'SOL NASCENTE']"""
+    b = _norm(re.sub(r"\(.*?(\)|$)", " ", str(bairro)))  # remove "(...)", inclusive cortado
+    b = " " + " ".join(w.rstrip(".") for w in b.split()) + " "
+    for abrev, completo in ABREVIACOES.items():
+        b = b.replace(f" {abrev} ", f" {completo} ")
+    b = re.sub(r"\s+(I{1,3}|IV|V|\d+)\s*$", "", b).strip()
+    out = [b, re.sub(PREFIXOS, "", b).strip()]
+    return [v for v in dict.fromkeys(out) if v and v != _norm(bairro) and len(v) > 3]
+
+
+def chave_endereco(uf, cidade, end):
+    rua, numero = limpar_endereco(end)
+    if not rua:
+        return None
+    return f"end|{uf}|{_norm(cidade)}|{_norm(rua)}|{numero}"
+
+
+# ---------------------------------------------------------------- geocoder
+
+class Geocoder:
+    def __init__(self, cache: dict, limite_segundos: float, refazer_falhas: bool):
+        self.geo = Nominatim(user_agent="radar_caixa_diogenes", timeout=15)
+        self.cache = cache
+        self.fim = time.time() + limite_segundos if limite_segundos > 0 else float("inf")
+        self.refazer_falhas = refazer_falhas
+        self.ultima = 0.0
+        self.consultas = 0
+        self.esgotado = False
+
+    def _consultar(self, query):
+        espera = INTERVALO_NOMINATIM - (time.time() - self.ultima)
+        if espera > 0:
+            time.sleep(espera)
+        for tentativa in range(3):
+            try:
+                self.ultima = time.time()
+                return self.geo.geocode(query, country_codes="br", exactly_one=True)
+            except Exception as e:  # timeout / 429 / rede
+                print(f"    erro ({e.__class__.__name__}), tentando de novo...")
+                time.sleep(5 * (tentativa + 1))
+        raise RuntimeError("Nominatim indisponível")
+
+    def precisa(self, chave) -> bool:
+        if chave not in self.cache:
+            return True
+        return self.refazer_falhas and self.cache[chave] is None
+
+    def resolver(self, chave, query, centro=None, raio_km=RAIO_PADRAO_KM):
+        """Consulta (se ainda não estiver em cache) e guarda [lat, lng] ou None.
+        `query` pode ser uma lista de alternativas, tentadas em ordem até uma dar certo."""
+        if not self.precisa(chave):
+            return self.cache[chave]
+        resultado = None
+        for q in (query if isinstance(query, list) else [query]):
+            if time.time() > self.fim:
+                self.esgotado = True
+                return None  # não grava no cache: tenta de novo na próxima execução
+            loc = self._consultar(q)
+            self.consultas += 1
+            if loc:
+                ponto = (round(loc.latitude, 6), round(loc.longitude, 6))
+                # longe demais = cidade homônima / erro; colado no centro = Nominatim só achou a cidade
+                if centro is None or 0.05 < distance(ponto, centro).km <= raio_km:
+                    resultado = list(ponto)
+                    break
+        self.cache[chave] = resultado
+        if self.consultas % 25 == 0:
+            salvar_cache(self.cache)
+        return resultado
 
 
 def carregar_cache() -> dict:
@@ -20,194 +169,165 @@ def carregar_cache() -> dict:
 
 
 def salvar_cache(cache: dict) -> None:
-    CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+    CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding="utf-8")
 
 
-def geocodificar(df: pd.DataFrame) -> pd.DataFrame:
+def geocodificar(df: pd.DataFrame, minutos: float, refazer_falhas: bool, consultar: bool = True,
+                 todos_enderecos: bool = False) -> pd.DataFrame:
     cache = carregar_cache()
-    geolocator = Nominatim(user_agent="radar_caixa_diogenes")
-    novas = 0
-    lats, lngs = [], []
+    g = Geocoder(cache, minutos * 60, refazer_falhas)
 
-    for _, row in df.iterrows():
-        imovel_id = str(row["N° do imóvel"]).strip()
-        if imovel_id in cache:
-            lats.append(cache[imovel_id]["lat"])
-            lngs.append(cache[imovel_id]["lng"])
-            continue
+    # Prioridade: imóveis de interesse primeiro, depois maiores descontos
+    ordem = df.sort_values(["interesse", "geo_detalhada", "desconto_num"], ascending=[False, False, False])
 
-        if novas >= MAX_NOVAS_GEOCODIFICACOES:
-            lats.append(None)
-            lngs.append(None)
-            continue
-
-        end_completo = f"{row['Endereço']}, {row['Bairro']}, {row['Cidade']}, {row['UF']}, Brasil"
-        end_bairro = f"{row['Bairro']}, {row['Cidade']}, {row['UF']}, Brasil"
-
+    if consultar:
         try:
-            loc = geolocator.geocode(end_completo, timeout=5)
-            if not loc:
-                time.sleep(1.1)
-                loc = geolocator.geocode(end_bairro, timeout=5)
+            cidades = ordem[["UF", "Cidade"]].drop_duplicates()
+            pend = [r for r in cidades.itertuples() if g.precisa(chave_cidade(r.UF, r.Cidade))]
+            print(f"[1/3] Cidades: {len(cidades)} ({len(pend)} a consultar)")
+            for i, r in enumerate(pend, 1):
+                estado = NOME_ESTADO.get(r.UF, r.UF)
+                p = g.resolver(chave_cidade(r.UF, r.Cidade),
+                               {"city": r.Cidade, "state": estado, "country": "Brasil"})
+                print(f"    {i}/{len(pend)} {r.Cidade}/{r.UF}: {'ok' if p else 'não encontrada'}")
 
-            if loc:
-                cache[imovel_id] = {"lat": loc.latitude, "lng": loc.longitude}
-                lats.append(loc.latitude)
-                lngs.append(loc.longitude)
-            else:
-                cache[imovel_id] = {"lat": None, "lng": None}
-                lats.append(None)
-                lngs.append(None)
-        except Exception:
-            lats.append(None)
-            lngs.append(None)
+            def centro(uf, cidade):
+                return cache.get(chave_cidade(uf, cidade))
 
-        novas += 1
-        print(f"  Geocodificado ({novas}/{MAX_NOVAS_GEOCODIFICACOES}): {row['Cidade']} - {row['Bairro']}")
-        time.sleep(1.1)
+            def raio(cidade):
+                return RAIO_MAX_KM.get(_norm(cidade), RAIO_PADRAO_KM)
 
-    salvar_cache(cache)
-    df["lat"] = lats
-    df["lng"] = lngs
+            # Só os imóveis do pré-filtro (mandate + "geo_detalhada" do mandates.py) ou todos, com
+            # --todos-enderecos: tenta a rua; o bairro só se a rua falhar. Os demais ficam na cidade.
+            def tarefas(r):
+                """Consultas que ainda faltam para este imóvel: (endereço ou None, bairro ou None)."""
+                if not (r.geo_detalhada or todos_enderecos):
+                    return None, None
+                ke = chave_endereco(r.UF, r.Cidade, r.Endereço)
+                kb = chave_bairro(r.UF, r.Cidade, r.Bairro) if isinstance(r.Bairro, str) and r.Bairro else None
+                if ke and not g.precisa(ke) and cache[ke]:
+                    return None, None  # rua já resolvida, bairro dispensável
+                kb_pend = kb and (g.precisa(kb) or (cache[kb] is None and
+                                  g.precisa(chave_bairro_alt(r.UF, r.Cidade, r.Bairro))))
+                return (ke if ke and g.precisa(ke) else None), (kb if kb_pend else None)
+
+            pendentes = [r for r in ordem.itertuples() if centro(r.UF, r.Cidade) and any(tarefas(r))]
+            print(f"[2/3] Imóveis com rua/bairro a consultar: {len(pendentes)}"
+                  f" ({'todos os imóveis' if todos_enderecos else 'pré-filtro geo_detalhada + mandate'})")
+            ok = {"endereco": 0, "bairro": 0, "falha": 0}
+            for i, r in enumerate(pendentes, 1):
+                c, rk = centro(r.UF, r.Cidade), raio(r.Cidade)
+                estado = NOME_ESTADO.get(r.UF, r.UF)
+                ke, kb = tarefas(r)
+                if not (ke or kb):  # resolvido por outro imóvel do mesmo bairro/rua
+                    continue
+                p = None
+                if ke:
+                    rua, num = limpar_endereco(r.Endereço)
+                    q = {"street": f"{num} {rua}".strip(), "city": r.Cidade, "state": estado, "country": "Brasil"}
+                    p = g.resolver(ke, q, c, rk)
+                    if p:
+                        ok["endereco"] += 1
+                if not p and kb:
+                    if g.precisa(kb):
+                        p = g.resolver(kb, f"{r.Bairro}, {r.Cidade}, {estado}, Brasil", c, rk)
+                    if not p and not g.esgotado:
+                        # 2ª tentativa: nome simplificado ("LOT X II" -> "Loteamento X") e, por fim,
+                        # a rua deste imóvel (sem número) como ponto aproximado do bairro
+                        rua, _ = limpar_endereco(r.Endereço)
+                        alternativas = [f"{v}, {r.Cidade}, {estado}, Brasil" for v in variantes_bairro(r.Bairro)]
+                        if rua:
+                            alternativas.append({"street": rua, "city": r.Cidade, "state": estado, "country": "Brasil"})
+                        p = g.resolver(chave_bairro_alt(r.UF, r.Cidade, r.Bairro), alternativas, c, rk) if alternativas else None
+                    ok["bairro" if p else "falha"] += 1
+                if g.esgotado:
+                    print(f"    Tempo limite atingido; faltaram {len(pendentes) - i + 1} imóveis "
+                          f"(rode de novo para continuar).")
+                    break
+                if i % 25 == 0 or i == len(pendentes):
+                    print(f"    {i}/{len(pendentes)} imóveis | rua ok: {ok['endereco']} | "
+                          f"bairro ok: {ok['bairro']} | sem resultado: {ok['falha']} | consultas: {g.consultas}")
+        except KeyboardInterrupt:
+            print("\nInterrompido — salvando o cache e gerando o HTML com o que já foi obtido.")
+        finally:
+            salvar_cache(cache)
+
+    # Atribui a cada imóvel o nível mais preciso disponível
+    lats, lngs, precisoes = [], [], []
+    for r in df.itertuples():
+        for nivel, k in (("endereco", chave_endereco(r.UF, r.Cidade, r.Endereço)),
+                         ("bairro", chave_bairro(r.UF, r.Cidade, r.Bairro)),
+                         ("bairro", chave_bairro_alt(r.UF, r.Cidade, r.Bairro)),
+                         ("cidade", chave_cidade(r.UF, r.Cidade))):
+            p = cache.get(k) if k else None
+            if p:
+                lats.append(p[0]); lngs.append(p[1]); precisoes.append(nivel)
+                break
+        else:
+            lats.append(None); lngs.append(None); precisoes.append("")
+    df = df.copy()
+    df["lat"], df["lng"], df["precisao"] = lats, lngs, precisoes
+    print("[3/3] Precisão no mapa:", df["precisao"].replace("", "sem coordenada").value_counts().to_dict())
     return df
 
 
+# ---------------------------------------------------------------- HTML
+
+def _limpo(v):
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return None
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    return v
+
+
 def gerar_html(df: pd.DataFrame) -> None:
-    cols = [
-        "N° do imóvel", "UF", "Cidade", "Bairro", "Endereço",
-        "Preço", "preco_num", "Valor de avaliação", "desconto_num",
-        "Financiamento", "tipo_imovel", "Modalidade de venda",
-        "Link de acesso", "lat", "lng"
-    ]
-    registros = df[cols].where(pd.notna(df[cols]), None).to_dict(orient="records")
-    dados_json = json.dumps(registros, ensure_ascii=False)
+    campos = {
+        "id": "N° do imóvel", "uf": "UF", "cid": "Cidade", "bai": "Bairro", "end": "Endereço",
+        "tipo": "tipo_imovel", "preco": "preco_num", "aval": "avaliacao_num", "desc": "desconto_num",
+        "fin": "Financiamento", "mod": "Modalidade de venda", "qto": "quartos", "vag": "vagas",
+        "apriv": "area_privativa", "aterr": "area_terreno", "m2": "preco_m2",
+        "lat": "lat", "lng": "lng", "prec": "precisao", "int": "interesse",
+        "descr": "Descrição", "link": "Link de acesso",
+    }
+    registros = []
+    for row in df[list(campos.values())].itertuples(index=False):
+        d = {k: _limpo(v) for k, v in zip(campos.keys(), row)}
+        d["fin"] = str(d["fin"]).lower() == "sim"
+        d["int"] = bool(d["int"])
+        d["bai"] = d["bai"] if d["bai"] and d["bai"] != "nan" else ""
+        registros.append(d)
 
-    html = f"""<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Radar de Imóveis Caixa (SP & PB)</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <style>
-    body {{ font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f8; color: #1f2937; }}
-    header {{ background: #005ca9; color: white; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }}
-    .filters {{ display: flex; gap: 10px; padding: 12px 24px; background: white; border-bottom: 1px solid #e5e7eb; flex-wrap: wrap; }}
-    select, input {{ padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; }}
-    #map {{ height: 420px; width: 100%; border-bottom: 2px solid #e5e7eb; }}
-    .table-wrap {{ padding: 16px 24px; overflow-x: auto; }}
-    table {{ width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }}
-    th, td {{ padding: 10px 12px; text-align: left; border-bottom: 1px solid #e5e7eb; font-size: 13px; }}
-    th {{ background: #f9fafb; font-weight: 600; }}
-    .badge {{ background: #dcfce7; color: #166534; padding: 3px 8px; border-radius: 12px; font-weight: 600; }}
-    a.btn {{ color: #005ca9; font-weight: 600; text-decoration: none; }}
-  </style>
-</head>
-<body>
-  <header>
-    <h2 style="margin:0; font-size: 18px;">Radar de Oportunidades Caixa — SP & PB</h2>
-    <span id="contador">0 imóveis</span>
-  </header>
+    meta = {
+        "geradoEm": time.strftime("%d/%m/%Y %H:%M"),
+        "listas": {uf: data_geracao(uf) for uf in ESTADOS},
+        "mandate": MANDATE,
+    }
+    # "</" escapado para o JSON não fechar a tag <script> por acidente
+    dados_json = json.dumps(registros, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    meta_json = json.dumps(meta, ensure_ascii=False).replace("</", "<\\/")
 
-  <div class="filters">
-    <select id="filtroUF"><option value="">Todos os Estados</option><option value="SP">SP</option><option value="PB">PB</option></select>
-    <select id="filtroMod"><option value="">Todas as Modalidades</option><option value="Venda Direta Online">Venda Direta Online</option><option value="Venda Online">Venda Online</option><option value="Licitação Aberta">Licitação Aberta</option></select>
-    <select id="filtroFin"><option value="">Financiamento (Todos)</option><option value="Sim">Aceita Financiamento</option><option value="Não">Somente à Vista</option></select>
-    <input type="number" id="filtroDesc" placeholder="Desc. mín. (%)" value="30" style="width:120px;" />
-    <input type="text" id="filtroBusca" placeholder="Buscar bairro ou cidade..." style="width:220px;" />
-  </div>
-
-  <div id="map"></div>
-
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>UF</th><th>Cidade / Bairro</th><th>Tipo</th><th>Preço</th>
-          <th>Avaliação</th><th>Desconto</th><th>Modalidade</th><th>Financ.</th><th>Ação</th>
-        </tr>
-      </thead>
-      <tbody id="tbody"></tbody>
-    </table>
-  </div>
-
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-    const DADOS = {dados_json};
-    const map = L.map('map').setView([-19.0, -42.0], 5);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{{z}}/{{y}}/{{x}}', {{
-        attribution: 'Tiles &copy; Esri',
-        maxZoom: 19
-    }}).addTo(map);
-    const markersLayer = L.layerGroup().addTo(map);
-
-    function render() {{
-      const uf = document.getElementById('filtroUF').value;
-      const mod = document.getElementById('filtroMod').value;
-      const fin = document.getElementById('filtroFin').value;
-      const desc = parseFloat(document.getElementById('filtroDesc').value) || 0;
-      const busca = document.getElementById('filtroBusca').value.toLowerCase();
-
-      const filtrados = DADOS.filter(d => {{
-        if (uf && d.UF !== uf) return false;
-        if (mod && d["Modalidade de venda"] !== mod) return false;
-        if (fin && d.Financiamento !== fin) return false;
-        if ((d.desconto_num || 0) < desc) return false;
-        if (busca && !(d.Cidade + " " + d.Bairro + " " + d.Endereço).toLowerCase().includes(busca)) return false;
-        return true;
-      }});
-
-      document.getElementById('contador').textContent = `${{filtrados.length}} imóveis exibidos`;
-      markersLayer.clearLayers();
-      const tbody = document.getElementById('tbody');
-      tbody.innerHTML = '';
-
-      const pontos = [];
-      filtrados.forEach(d => {{
-        if (d.lat && d.lng) {{
-          pontos.push([d.lat, d.lng]);
-          L.circleMarker([d.lat, d.lng], {{
-            radius: 7,
-            color: d.desconto_num >= 40 ? '#15803d' : '#005ca9',
-            fillOpacity: 0.75
-          }})
-          .bindPopup(`<b>${{d.Cidade}} - ${{d.Bairro}}</b><br>${{d.tipo_imovel}} | R$ ${{d["Preço"]}} (${{d.desconto_num}}% off)<br><a href="${{d["Link de acesso"]}}" target="_blank">Abrir na Caixa</a>`)
-          .addTo(markersLayer);
-        }}
-
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td>${{d.UF}}</td>
-          <td><b>${{d.Cidade}}</b><br><small>${{d.Bairro}}</small></td>
-          <td>${{d.tipo_imovel}}</td>
-          <td>R$ ${{d["Preço"]}}</td>
-          <td>R$ ${{d["Valor de avaliação"]}}</td>
-          <td><span class="badge">-${{Number(d.desconto_num || 0).toFixed(1)}}%</span></td>
-          <td>${{d["Modalidade de venda"]}}</td>
-          <td>${{d.Financiamento}}</td>
-          <td><a class="btn" href="${{d["Link de acesso"]}}" target="_blank">Ver imóvel</a></td>
-        `;
-        tbody.appendChild(tr);
-      }});
-
-      if (pontos.length > 0) {{
-        map.fitBounds(pontos, {{ padding: [30, 30], maxZoom: 12 }});
-      }}
-    }}
-
-    ['filtroUF', 'filtroMod', 'filtroFin', 'filtroDesc', 'filtroBusca'].forEach(id => {{
-      document.getElementById(id).addEventListener('input', render);
-    }});
-    render();
-  </script>
-</body>
-</html>"""
-
+    html = (TEMPLATE.read_text(encoding="utf-8")
+            .replace("/*__DADOS__*/[]", dados_json)
+            .replace("/*__META__*/{}", meta_json))
     OUTPUT_HTML.write_text(html, encoding="utf-8")
-    print(f"\nDashboard gerado com sucesso em: {OUTPUT_HTML} ({len(registros)} imóveis)")
+    print(f"\nDashboard gerado em: {OUTPUT_HTML} ({len(registros)} imóveis, "
+          f"{OUTPUT_HTML.stat().st_size / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":
-    df = pd.read_csv(INPUT_CSV, sep=";", encoding="utf-8-sig")
-    df_geo = geocodificar(df)
-    gerar_html(df_geo)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--minutos", type=float, default=20,
+                    help="tempo máximo de geocodificação nesta execução (0 = sem limite)")
+    ap.add_argument("--sem-geo", action="store_true", help="não consulta o Nominatim, usa só o cache")
+    ap.add_argument("--todos-enderecos", action="store_true",
+                    help="rua/bairro para todos os imóveis (padrão: só o pré-filtro geo_detalhada + mandate)")
+    ap.add_argument("--refazer-falhas", action="store_true", help="consulta de novo o que falhou antes")
+    args = ap.parse_args()
+
+    df = carregar_todos()
+    print(f"{len(df)} imóveis carregados ({int(df['interesse'].sum())} no mandate, "
+          f"{int(df['geo_detalhada'].sum())} com localização detalhada)")
+    df = geocodificar(df, args.minutos, args.refazer_falhas, consultar=not args.sem_geo,
+                      todos_enderecos=args.todos_enderecos)
+    gerar_html(df)

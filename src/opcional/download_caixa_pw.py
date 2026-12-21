@@ -1,3 +1,9 @@
+"""OPCIONAL — o site da Caixa costuma bloquear download automático (CAPTCHA/Radware).
+O fluxo normal é baixar os CSVs manualmente em
+https://venda-imoveis.caixa.gov.br/sistema/download-lista.asp e salvar em data/
+(nomes como "Lista_imoveis_SP (5).csv" são aceitos; o mais recente é usado).
+Se quiser tentar mesmo assim, rode a partir da raiz do projeto: python src/opcional/download_caixa_pw.py
+"""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 

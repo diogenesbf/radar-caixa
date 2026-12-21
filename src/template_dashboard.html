@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Radar de Imóveis Caixa</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<style>
+  :root {
+    --azul: #005ca9; --azul-esc: #00467f; --laranja: #f39200;
+    --bg: #f3f5f8; --card: #fff; --borda: #e2e6ec; --txt: #1f2937; --sub: #6b7280;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--txt); }
+  header { background: var(--azul); color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 17px; font-weight: 650; }
+  header h1 span { color: var(--laranja); }
+  header .info { font-size: 12px; opacity: .85; }
+  header .sp { flex: 1; }
+  #toggleFiltros { display: none; }
+
+  .layout { display: grid; grid-template-columns: 310px 1fr; height: calc(100vh - 52px); }
+  aside { background: var(--card); border-right: 1px solid var(--borda); overflow-y: auto; padding: 12px 14px 40px; }
+  main { overflow-y: auto; display: flex; flex-direction: column; min-width: 0; }
+
+  .acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  button, .btn { font: inherit; cursor: pointer; border: 1px solid var(--borda); background: #fff; color: var(--txt); border-radius: 6px; padding: 6px 10px; }
+  button:hover { border-color: var(--azul); color: var(--azul); }
+  button.prim { background: var(--azul); color: #fff; border-color: var(--azul); }
+  button.prim:hover { background: var(--azul-esc); color: #fff; }
+  button.mini { padding: 2px 7px; font-size: 11px; }
+
+  details.grp { border-top: 1px solid var(--borda); padding: 8px 0; }
+  details.grp > summary { cursor: pointer; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: #374151; list-style: none; display: flex; justify-content: space-between; }
+  details.grp > summary::after { content: "▾"; color: var(--sub); }
+  details.grp:not([open]) > summary::after { content: "▸"; }
+  details.grp .cnt { color: var(--azul); font-weight: 600; text-transform: none; margin-left: auto; margin-right: 6px; }
+  .grp-body { padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  label.lbl { font-size: 11px; color: var(--sub); display: block; margin-bottom: 2px; }
+  input[type=text], input[type=number], select { width: 100%; padding: 6px 8px; border: 1px solid #cfd5dd; border-radius: 6px; font: inherit; background: #fff; }
+  input:focus, select:focus { outline: 2px solid #9cc3e6; border-color: var(--azul); }
+  .chk { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 1px 0; }
+  .chk small { color: var(--sub); margin-left: auto; }
+  .lista { max-height: 210px; overflow-y: auto; border: 1px solid var(--borda); border-radius: 6px; padding: 4px 8px; }
+  .lista .uf { font-size: 10px; font-weight: 700; color: #fff; background: #94a3b8; border-radius: 3px; padding: 0 4px; }
+  .seg { display: flex; border: 1px solid #cfd5dd; border-radius: 6px; overflow: hidden; }
+  .seg label { flex: 1; text-align: center; padding: 5px 0; cursor: pointer; border-right: 1px solid #cfd5dd; }
+  .seg label:last-child { border-right: 0; }
+  .seg input { display: none; }
+  .seg input:checked + span { color: var(--azul); font-weight: 700; }
+  .seg label:has(input:checked) { background: #e8f1fa; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; padding: 12px 16px 0; }
+  .kpi { background: var(--card); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 12px; }
+  .kpi b { display: block; font-size: 18px; color: var(--azul); }
+  .kpi span { color: var(--sub); font-size: 11px; }
+
+  .mapa-wrap { position: relative; margin: 12px 16px 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--borda); flex: 0 0 auto; }
+  #map { height: 52vh; min-height: 320px; }
+  .legenda { background: #fff; padding: 8px 10px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.2); font-size: 11px; line-height: 1.7; }
+  .legenda i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .legenda hr { border: 0; border-top: 1px solid var(--borda); margin: 4px 0; }
+
+  .pin { border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+  .pin.p-bairro { border-style: dashed; opacity: .9; }
+  .pin.p-cidade { background: transparent !important; border-width: 3px; box-shadow: none; opacity: .85; }
+  .pin.sel { box-shadow: 0 0 0 3px var(--laranja); }
+
+  .tabela-wrap { margin: 12px 16px 16px; background: var(--card); border: 1px solid var(--borda); border-radius: 8px; }
+  .tabela-top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--borda); flex-wrap: wrap; }
+  .tabela-top .sp { flex: 1; }
+  .tabela-top select { width: auto; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 9px; border-bottom: 1px solid #eef0f3; text-align: left; white-space: nowrap; }
+  th { background: #f9fafb; font-size: 11px; text-transform: uppercase; color: #4b5563; position: sticky; top: 0; cursor: pointer; user-select: none; }
+  th.num, td.num { text-align: right; }
+  th[data-ord]:hover { color: var(--azul); }
+  th.asc::after { content: " ▲"; } th.desc::after { content: " ▼"; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #f5f9fd; }
+  tbody tr.sel { background: #fff4e0; }
+  td.loc { white-space: normal; min-width: 200px; max-width: 320px; }
+  td.loc small { color: var(--sub); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 10px; font-weight: 700; font-size: 12px; }
+  .tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; background: #eef2f7; color: #374151; }
+  .tag.fin { background: #dcfce7; color: #166534; }
+  .tag.int { background: #fff1d6; color: #9a5b00; }
+  .prec { font-size: 11px; color: var(--sub); }
+  .star { border: 0; background: none; font-size: 16px; padding: 0 2px; color: #cbd5e1; }
+  .star.on { color: var(--laranja); }
+  a.ver { color: var(--azul); font-weight: 600; text-decoration: none; }
+  a.ver:hover { text-decoration: underline; }
+  .pag { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; }
+  .vazio { padding: 30px; text-align: center; color: var(--sub); }
+  .popup b { color: var(--azul); }
+  .popup .desc { color: var(--sub); font-size: 11px; max-width: 260px; white-space: normal; margin: 4px 0; }
+
+  @media (max-width: 860px) {
+    #toggleFiltros { display: inline-block; }
+    .layout { grid-template-columns: 1fr; height: auto; }
+    aside { display: none; border-right: 0; border-bottom: 1px solid var(--borda); }
+    aside.aberto { display: block; }
+    main { overflow: visible; }
+    #map { height: 55vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button id="toggleFiltros" class="mini">☰ Filtros</button>
+  <h1>Radar <span>Caixa</span></h1>
+  <div class="info" id="infoListas"></div>
+  <div class="sp"></div>
+  <div class="info" id="infoGerado"></div>
+</header>
+
+<div class="layout">
+  <aside id="painel">
+    <div class="acoes">
+      <button class="prim" id="btnMandate" title="Aplica os critérios do mandates.py">Padrão do mandate</button>
+      <button id="btnLimpar">Limpar filtros</button>
+    </div>
+
+    <details class="grp" open>
+      <summary>Busca</summary>
+      <div class="grp-body">
+        <input type="text" id="fBusca" placeholder="Bairro, rua, cidade ou nº do imóvel...">
+        <label class="chk"><input type="checkbox" id="fFav"> Somente favoritos ★</label>
+        <label class="chk"><input type="checkbox" id="fBounds"> Somente na área visível do mapa</label>
+      </div>
+    </details>
+
+    <details class="grp" open>
+      <summary>Localização <span class="cnt" id="cntLocal"></span></summary>
+      <div class="grp-body">
+        <div id="fUF" class="seg"></div>
+        <input type="text" id="fCidadeBusca" placeholder="Filtrar lista de cidades...">
+        <div class="acoes" style="margin:0">
+          <button class="mini" id="btnCidMandate">Cidades do mandate</button>
+          <button class="mini" id="btnCidTodas">Todas</button>
+        </div>
+        <div class="lista" id="fCidades"></div>
+      </div>
+    </details>
+
+    <details class="grp" open>
+      <summary>Valores</summary>
+      <div class="grp-body">
+        <div class="row2">
+          <div><label class="lbl">Preço mín. (R$)</label><input type="number" id="fPrecoMin" step="5000" min="0"></div>
+          <div><label class="lbl">Preço máx. (R$)</label><input type="number" id="fPrecoMax" step="5000" min="0"></div>
+        </div>
+        <div class="row2">
+          <div><label class="lbl">Desconto mín. (%)</label><input type="number" id="fDescMin" step="1" min="0" max="100"></div>
+          <div><label class="lbl">R$/m² máx.</label><input type="number" id="fM2Max" step="100" min="0"></div>
+        </div>
+        <div class="row2">
+          <div><label class="lbl">Avaliação mín. (R$)</label><input type="number" id="fAvalMin" step="5000" min="0"></div>
+          <div><label class="lbl">Avaliação máx. (R$)</label><input type="number" id="fAvalMax" step="5000" min="0"></div>
+        </div>
+        <label class="lbl">Financiamento</label>
+        <div class="seg" id="fFin">
+          <label><input type="radio" name="fin" value=""><span>Todos</span></label>
+          <label><input type="radio" name="fin" value="sim"><span>Aceita</span></label>
+          <label><input type="radio" name="fin" value="nao"><span>À vista</span></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="grp" open>
+      <summary>Imóvel</summary>
+      <div class="grp-body">
+        <div class="lista" id="fTipos" style="max-height:150px"></div>
+        <div class="row2">
+          <div><label class="lbl">Quartos mín.</label><input type="number" id="fQtoMin" min="0" max="10"></div>
+          <div><label class="lbl">Vagas mín.</label><input type="number" id="fVagMin" min="0" max="10"></div>
+        </div>
+        <div class="row2">
+          <div><label class="lbl">Área priv. mín. (m²)</label><input type="number" id="fAreaMin" min="0" step="5"></div>
+          <div><label class="lbl">Área priv. máx. (m²)</label><input type="number" id="fAreaMax" min="0" step="5"></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="grp" open>
+      <summary>Modalidade</summary>
+      <div class="grp-body" id="fMods"></div>
+    </details>
+
+    <details class="grp">
+      <summary>Precisão no mapa</summary>
+      <div class="grp-body" id="fPrec"></div>
+    </details>
+  </aside>
+
+  <main>
+    <div class="kpis">
+      <div class="kpi"><b id="kTotal">0</b><span>imóveis filtrados</span></div>
+      <div class="kpi"><b id="kMapa">0</b><span>no mapa</span></div>
+      <div class="kpi"><b id="kDesc">–</b><span>desconto médio</span></div>
+      <div class="kpi"><b id="kPreco">–</b><span>preço mediano</span></div>
+      <div class="kpi"><b id="kM2">–</b><span>R$/m² mediano</span></div>
+    </div>
+
+    <div class="mapa-wrap"><div id="map"></div></div>
+
+    <div class="tabela-wrap">
+      <div class="tabela-top">
+        <b id="tTitulo">Imóveis</b>
+        <div class="sp"></div>
+        <label class="lbl" style="margin:0">Por página</label>
+        <select id="porPagina"><option>25</option><option selected>50</option><option>100</option><option>250</option></select>
+        <button id="btnCSV">⬇ Exportar CSV</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr>
+            <th title="Favorito">★</th>
+            <th data-ord="cid">Local</th>
+            <th data-ord="tipo">Tipo</th>
+            <th data-ord="qto" class="num">Qto</th>
+            <th data-ord="vag" class="num">Vagas</th>
+            <th data-ord="apriv" class="num">Área</th>
+            <th data-ord="preco" class="num">Preço</th>
+            <th data-ord="aval" class="num">Avaliação</th>
+            <th data-ord="desc" class="num">Desc.</th>
+            <th data-ord="m2" class="num">R$/m²</th>
+            <th data-ord="mod">Modalidade</th>
+            <th>Info</th>
+            <th></th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="pag" id="pag"></div>
+    </div>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+const DADOS = /*__DADOS__*/[];
+const META = /*__META__*/{};
+const M = META.mandate || {};
+
+// ------------------------------------------------------------------ utilidades
+const $ = id => document.getElementById(id);
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const n0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+const fmtR = v => v ? brl.format(v) : '–';
+const norm = s => (s || '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v; };
+const titulo = s => (s || '').toLowerCase().replace(/(^|\s|\/|-)(\S)/g, (m, a, b) => a + b.toUpperCase());
+const mediana = arr => { if (!arr.length) return null; const a = [...arr].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+const cidKey = d => d.uf + '|' + d.cid;
+const PREC = { endereco: 'Endereço (rua)', bairro: 'Bairro (aprox.)', cidade: 'Cidade (centro)', '': 'Sem coordenada' };
+const linkImovel = d => d.link || `https://venda-imoveis.caixa.gov.br/sistema/detalhe-imovel.asp?hdnimovel=${d.id}`;
+
+function corDesc(d) {
+  if (d >= 50) return '#166534';
+  if (d >= 40) return '#16a34a';
+  if (d >= 30) return '#0e7490';
+  if (d > 0) return '#2563eb';
+  return '#94a3b8';
+}
+
+DADOS.forEach((d, i) => { d._i = i; d._busca = norm([d.cid, d.bai, d.end, d.id, d.tipo].join(' ')); });
+
+// ------------------------------------------------------------------ favoritos / storage
+const store = {
+  get(k, def) { try { const v = localStorage.getItem('radarCaixa.' + k); return v ? JSON.parse(v) : def; } catch { return def; } },
+  set(k, v) { try { localStorage.setItem('radarCaixa.' + k, JSON.stringify(v)); } catch {} },
+};
+const favoritos = new Set(store.get('favoritos', []));
+
+// ------------------------------------------------------------------ montar controles
+const contar = (f) => DADOS.reduce((m, d) => (m[f(d)] = (m[f(d)] || 0) + 1, m), {});
+const ufs = Object.keys(contar(d => d.uf)).sort();
+$('fUF').innerHTML = `<label><input type="radio" name="uf" value=""><span>Todos</span></label>` +
+  ufs.map(u => `<label><input type="radio" name="uf" value="${u}"><span>${u}</span></label>`).join('');
+
+const cidCount = contar(cidKey);
+const cidades = Object.keys(cidCount).sort((a, b) => a.split('|')[1].localeCompare(b.split('|')[1]));
+$('fCidades').innerHTML = cidades.map(k => {
+  const [uf, c] = k.split('|');
+  return `<label class="chk" data-uf="${uf}" data-busca="${esc(norm(c))}"><input type="checkbox" value="${esc(k)}"> ${esc(titulo(c))} <span class="uf">${uf}</span><small>${cidCount[k]}</small></label>`;
+}).join('');
+
+const tipoCount = contar(d => d.tipo);
+$('fTipos').innerHTML = Object.keys(tipoCount).sort((a, b) => tipoCount[b] - tipoCount[a])
+  .map(t => `<label class="chk"><input type="checkbox" value="${esc(t)}"> ${esc(t)}<small>${tipoCount[t]}</small></label>`).join('');
+
+const modCount = contar(d => d.mod);
+$('fMods').innerHTML = Object.keys(modCount).sort((a, b) => modCount[b] - modCount[a])
+  .map(t => `<label class="chk"><input type="checkbox" value="${esc(t)}"> ${esc(t)}<small>${modCount[t]}</small></label>`).join('');
+
+const precCount = contar(d => d.prec || '');
+$('fPrec').innerHTML = Object.keys(PREC).filter(p => precCount[p])
+  .map(p => `<label class="chk"><input type="checkbox" value="${p}" checked> ${PREC[p]}<small>${precCount[p]}</small></label>`).join('');
+
+const ls = META.listas || {};
+$('infoListas').textContent = 'Listas Caixa: ' + Object.entries(ls).map(([u, d]) => `${u} ${d}`).join(' · ');
+$('infoGerado').textContent = `${DADOS.length} imóveis · gerado em ${META.geradoEm || ''}`;
+
+const checados = id => new Set([...$(id).querySelectorAll('input:checked')].map(i => i.value));
+const marcar = (id, valores) => $(id).querySelectorAll('input').forEach(i => i.checked = valores.has(i.value));
+
+// ------------------------------------------------------------------ estado dos filtros
+function lerFiltros() {
+  return {
+    busca: $('fBusca').value, fav: $('fFav').checked, bounds: $('fBounds').checked,
+    uf: (document.querySelector('input[name=uf]:checked') || {}).value || '',
+    cidades: [...checados('fCidades')], tipos: [...checados('fTipos')], mods: [...checados('fMods')],
+    prec: [...checados('fPrec')],
+    fin: (document.querySelector('input[name=fin]:checked') || {}).value || '',
+    precoMin: num('fPrecoMin'), precoMax: num('fPrecoMax'), descMin: num('fDescMin'), m2Max: num('fM2Max'),
+    avalMin: num('fAvalMin'), avalMax: num('fAvalMax'),
+    qtoMin: num('fQtoMin'), vagMin: num('fVagMin'), areaMin: num('fAreaMin'), areaMax: num('fAreaMax'),
+  };
+}
+
+function aplicarFiltros(f) {
+  const setv = (id, v) => $(id).value = v ?? '';
+  $('fBusca').value = f.busca || ''; $('fFav').checked = !!f.fav; $('fBounds').checked = !!f.bounds;
+  document.querySelectorAll('input[name=uf]').forEach(i => i.checked = i.value === (f.uf || ''));
+  document.querySelectorAll('input[name=fin]').forEach(i => i.checked = i.value === (f.fin || ''));
+  marcar('fCidades', new Set(f.cidades || []));
+  marcar('fTipos', new Set(f.tipos || []));
+  marcar('fMods', new Set(f.mods || []));
+  marcar('fPrec', new Set(f.prec || Object.keys(PREC)));
+  setv('fPrecoMin', f.precoMin); setv('fPrecoMax', f.precoMax); setv('fDescMin', f.descMin); setv('fM2Max', f.m2Max);
+  setv('fAvalMin', f.avalMin); setv('fAvalMax', f.avalMax);
+  setv('fQtoMin', f.qtoMin); setv('fVagMin', f.vagMin); setv('fAreaMin', f.areaMin); setv('fAreaMax', f.areaMax);
+  filtrarListaCidades();
+}
+
+function cidadesMandate() {
+  const out = [];
+  Object.entries(M.cidades_interesse || {}).forEach(([uf, lista]) => {
+    if (!lista || !lista.length) cidades.filter(k => k.startsWith(uf + '|')).forEach(k => out.push(k));
+    else lista.forEach(c => { const k = uf + '|' + c; if (cidCount[k]) out.push(k); });
+  });
+  return out;
+}
+
+function filtrosMandate() {
+  return {
+    cidades: cidadesMandate(), mods: M.modalidades || [],
+    precoMin: M.preco_min, precoMax: M.preco_max, descMin: M.desconto_min,
+    fin: M.somente_financiamento ? 'sim' : '',
+  };
+}
+
+// ------------------------------------------------------------------ mapa
+const map = L.map('map', { preferCanvas: true }).setView([-15.5, -45], 5);
+// Obs.: os tiles de tile.openstreetmap.org retornam 403 para páginas abertas via file://
+// (sem Referer); Esri e CARTO funcionam normalmente.
+const camadas = {
+  'Ruas (Esri)': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }),
+  'Claro (CARTO)': L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO' }),
+  'Satélite (Esri)': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' }),
+};
+camadas['Ruas (Esri)'].addTo(map);
+L.control.layers(camadas).addTo(map);
+
+const cluster = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 45, spiderfyOnMaxZoom: true, showCoverageOnHover: false });
+map.addLayer(cluster);
+
+const legenda = L.control({ position: 'bottomright' });
+legenda.onAdd = () => {
+  const div = L.DomUtil.create('div', 'legenda');
+  div.innerHTML = '<b>Desconto</b><br>' +
+    [[50, '≥ 50%'], [40, '40–50%'], [30, '30–40%'], [1, '< 30%'], [0, 'sem desconto/leilão']]
+      .map(([v, t]) => `<i style="background:${corDesc(v)}"></i>${t}`).join('<br>') +
+    '<hr><i style="background:#555"></i>endereço<br><i style="background:#555;border:2px dashed #fff;box-shadow:0 0 0 1px #555"></i>bairro (aprox.)<br><i style="border:3px solid #555"></i>centro da cidade';
+  return div;
+};
+legenda.addTo(map);
+
+const marcadores = new Map();
+function marcador(d) {
+  if (!d.lat || !d.lng) return null;
+  if (marcadores.has(d._i)) return marcadores.get(d._i);
+  const cor = corDesc(d.desc), tam = d.prec === 'cidade' ? 16 : 14;
+  const icon = L.divIcon({
+    className: '', iconSize: [tam, tam],
+    html: `<div class="pin p-${d.prec}" style="width:${tam}px;height:${tam}px;background:${cor};border-color:${d.prec === 'cidade' ? cor : '#fff'}"></div>`,
+  });
+  const m = L.marker([d.lat, d.lng], { icon, title: `${titulo(d.cid)} - ${titulo(d.bai)}` });
+  m.bindPopup(() => popupHTML(d), { maxWidth: 300 });
+  m.on('click', () => destacarLinha(d._i));
+  marcadores.set(d._i, m);
+  return m;
+}
+
+function popupHTML(d) {
+  return `<div class="popup">
+    <b>${esc(d.tipo)} · ${esc(titulo(d.bai))}</b><br>${esc(titulo(d.cid))}/${d.uf}<br>
+    <small>${esc(d.end)}</small>
+    <div style="margin:6px 0"><b style="font-size:15px">${fmtR(d.preco)}</b>
+      ${d.desc ? `<span class="badge" style="background:${corDesc(d.desc)};color:#fff">-${d.desc.toFixed(1)}%</span>` : ''}
+      <br><small>Avaliação ${fmtR(d.aval)}${d.m2 ? ` · ${n0.format(d.m2)} R$/m²` : ''}</small></div>
+    <div class="desc">${esc(d.descr)}</div>
+    <small>${esc(d.mod)} · ${d.fin ? 'aceita financiamento' : 'à vista'}<br>Local: ${PREC[d.prec || '']}</small><br>
+    <a class="ver" href="${esc(linkImovel(d))}" target="_blank" rel="noopener">Abrir na Caixa ↗</a>
+  </div>`;
+}
+
+// ------------------------------------------------------------------ filtragem
+let filtrados = [], visiveis = [], pagina = 0;
+let ordem = store.get('ordem', { campo: 'desc', dir: -1 });
+
+function passa(d, f, ctx) {
+  if (f.uf && d.uf !== f.uf) return false;
+  if (ctx.cidades.size && !ctx.cidades.has(cidKey(d))) return false;
+  if (ctx.tipos.size && !ctx.tipos.has(d.tipo)) return false;
+  if (ctx.mods.size && !ctx.mods.has(d.mod)) return false;
+  if (!ctx.prec.has(d.prec || '')) return false;
+  if (f.fin === 'sim' && !d.fin) return false;
+  if (f.fin === 'nao' && d.fin) return false;
+  if (f.precoMin != null && d.preco < f.precoMin) return false;
+  if (f.precoMax != null && d.preco > f.precoMax) return false;
+  if (f.descMin != null && (d.desc || 0) < f.descMin) return false;
+  if (f.m2Max != null && (!d.m2 || d.m2 > f.m2Max)) return false;
+  if (f.avalMin != null && d.aval < f.avalMin) return false;
+  if (f.avalMax != null && d.aval > f.avalMax) return false;
+  if (f.qtoMin != null && (d.qto || 0) < f.qtoMin) return false;
+  if (f.vagMin != null && (d.vag || 0) < f.vagMin) return false;
+  if (f.areaMin != null && (!d.apriv || d.apriv < f.areaMin)) return false;
+  if (f.areaMax != null && (!d.apriv || d.apriv > f.areaMax)) return false;
+  if (f.fav && !favoritos.has(String(d.id))) return false;
+  if (ctx.termos.length && !ctx.termos.every(t => d._busca.includes(t))) return false;
+  return true;
+}
+
+function filtrar({ ajustarMapa = true } = {}) {
+  const f = lerFiltros();
+  store.set('filtros', f);
+  const ctx = {
+    cidades: new Set(f.cidades), tipos: new Set(f.tipos), mods: new Set(f.mods), prec: new Set(f.prec),
+    termos: norm(f.busca).split(/\s+/).filter(Boolean),
+  };
+  filtrados = DADOS.filter(d => passa(d, f, ctx));
+
+  cluster.clearLayers();
+  const ms = filtrados.map(marcador).filter(Boolean);
+  cluster.addLayers(ms);
+  if (ajustarMapa && !f.bounds && ms.length) {
+    map.fitBounds(L.latLngBounds(ms.map(m => m.getLatLng())), { padding: [30, 30], maxZoom: 13 });
+  }
+  $('cntLocal').textContent = (f.uf || f.cidades.length) ? `${f.uf || ''}${f.cidades.length ? ' · ' + f.cidades.length + ' cid.' : ''}` : '';
+  pagina = 0;
+  atualizarVisiveis();
+}
+
+function atualizarVisiveis() {
+  const b = $('fBounds').checked ? map.getBounds() : null;
+  visiveis = b ? filtrados.filter(d => d.lat && b.contains([d.lat, d.lng])) : filtrados.slice();
+  ordenar();
+  kpis();
+  renderTabela();
+}
+
+function ordenar() {
+  const { campo, dir } = ordem;
+  visiveis.sort((a, b) => {
+    let x = a[campo], y = b[campo];
+    if (x == null || x === '') return 1;
+    if (y == null || y === '') return -1;
+    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir;
+  });
+  document.querySelectorAll('th[data-ord]').forEach(th => {
+    th.classList.toggle('asc', th.dataset.ord === campo && dir === 1);
+    th.classList.toggle('desc', th.dataset.ord === campo && dir === -1);
+  });
+}
+
+function kpis() {
+  const v = visiveis;
+  $('kTotal').textContent = n0.format(v.length);
+  $('kMapa').textContent = n0.format(v.filter(d => d.lat).length);
+  const ds = v.map(d => d.desc).filter(x => x > 0);
+  $('kDesc').textContent = ds.length ? (ds.reduce((a, b) => a + b, 0) / ds.length).toFixed(1) + '%' : '–';
+  const p = mediana(v.map(d => d.preco).filter(Boolean));
+  $('kPreco').textContent = p ? brl.format(p) : '–';
+  const m2 = mediana(v.map(d => d.m2).filter(Boolean));
+  $('kM2').textContent = m2 ? n0.format(m2) : '–';
+}
+
+let selecionado = null;
+function renderTabela() {
+  const pp = +$('porPagina').value;
+  const total = Math.max(1, Math.ceil(visiveis.length / pp));
+  pagina = Math.min(pagina, total - 1);
+  const fatia = visiveis.slice(pagina * pp, pagina * pp + pp);
+  $('tTitulo').textContent = `${n0.format(visiveis.length)} imóveis`;
+
+  $('tbody').innerHTML = fatia.length ? fatia.map(d => `
+    <tr data-i="${d._i}" class="${d._i === selecionado ? 'sel' : ''}">
+      <td><button class="star ${favoritos.has(String(d.id)) ? 'on' : ''}" data-fav="${d.id}" title="Favoritar">★</button></td>
+      <td class="loc"><b>${esc(titulo(d.cid))}</b> <span class="tag">${d.uf}</span><br>${esc(titulo(d.bai))}<small title="${esc(d.end)}">${esc(d.end)}</small></td>
+      <td>${esc(d.tipo)}</td>
+      <td class="num">${d.qto || '–'}</td>
+      <td class="num">${d.vag || '–'}</td>
+      <td class="num">${d.apriv ? n0.format(d.apriv) + ' m²' : '–'}</td>
+      <td class="num"><b>${fmtR(d.preco)}</b></td>
+      <td class="num">${fmtR(d.aval)}</td>
+      <td class="num">${d.desc ? `<span class="badge" style="background:${corDesc(d.desc)}1f;color:${corDesc(d.desc)}">-${d.desc.toFixed(1)}%</span>` : '–'}</td>
+      <td class="num">${d.m2 ? n0.format(d.m2) : '–'}</td>
+      <td>${esc(d.mod)}</td>
+      <td>${d.fin ? '<span class="tag fin">Financia</span> ' : ''}${d.int ? '<span class="tag int">Mandate</span> ' : ''}<span class="prec" title="Precisão da localização">${d.lat ? '📍' + (d.prec === 'endereco' ? '' : '≈' + d.prec) : 'sem mapa'}</span></td>
+      <td><a class="ver" href="${esc(linkImovel(d))}" target="_blank" rel="noopener">Ver ↗</a></td>
+    </tr>`).join('') : `<tr><td colspan="13" class="vazio">Nenhum imóvel com esses filtros.</td></tr>`;
+
+  $('pag').innerHTML = total > 1 ? `
+    <button class="mini" data-p="0" ${pagina === 0 ? 'disabled' : ''}>«</button>
+    <button class="mini" data-p="${pagina - 1}" ${pagina === 0 ? 'disabled' : ''}>‹</button>
+    <span>Página ${pagina + 1} de ${total}</span>
+    <button class="mini" data-p="${pagina + 1}" ${pagina >= total - 1 ? 'disabled' : ''}>›</button>
+    <button class="mini" data-p="${total - 1}" ${pagina >= total - 1 ? 'disabled' : ''}>»</button>` : '';
+}
+
+function destacarLinha(i) {
+  selecionado = i;
+  const pos = visiveis.findIndex(d => d._i === i);
+  if (pos >= 0) {
+    pagina = Math.floor(pos / +$('porPagina').value);
+    renderTabela();
+    const tr = document.querySelector(`tr[data-i="${i}"]`);
+    if (tr) tr.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+// ------------------------------------------------------------------ CSV
+function exportarCSV() {
+  const cols = [['Nº imóvel', 'id'], ['UF', 'uf'], ['Cidade', 'cid'], ['Bairro', 'bai'], ['Endereço', 'end'], ['Tipo', 'tipo'],
+    ['Quartos', 'qto'], ['Vagas', 'vag'], ['Área privativa', 'apriv'], ['Área terreno', 'aterr'], ['Preço', 'preco'],
+    ['Avaliação', 'aval'], ['Desconto %', 'desc'], ['R$/m²', 'm2'], ['Modalidade', 'mod'], ['Financiamento', 'fin'],
+    ['Precisão local', 'prec'], ['Lat', 'lat'], ['Lng', 'lng'], ['Descrição', 'descr'], ['Link', 'link']];
+  const cel = v => {
+    if (v === true) return 'Sim'; if (v === false) return 'Não';
+    if (typeof v === 'number') return String(v).replace('.', ',');
+    const s = (v ?? '').toString();
+    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const linhas = [cols.map(c => c[0]).join(';'), ...visiveis.map(d => cols.map(c => cel(d[c[1]])).join(';'))];
+  const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `radar-caixa-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ------------------------------------------------------------------ eventos
+function filtrarListaCidades() {
+  const q = norm($('fCidadeBusca').value);
+  const uf = (document.querySelector('input[name=uf]:checked') || {}).value || '';
+  // cidades marcadas no topo da lista
+  const labels = [...$('fCidades').querySelectorAll('label')];
+  labels.filter(l => l.querySelector('input').checked).concat(labels.filter(l => !l.querySelector('input').checked))
+    .forEach(l => $('fCidades').appendChild(l));
+  labels.forEach(l => {
+    l.hidden = (uf && l.dataset.uf !== uf) || (q && !l.dataset.busca.includes(q));
+  });
+}
+
+let timer;
+const debounce = (fn, ms = 250) => (...a) => { clearTimeout(timer); timer = setTimeout(() => fn(...a), ms); };
+
+$('painel').addEventListener('change', e => {
+  if (e.target.id === 'fBounds') { atualizarVisiveis(); store.set('filtros', lerFiltros()); return; }
+  if (e.target.name === 'uf') filtrarListaCidades();
+  if (e.target.id !== 'fCidadeBusca') filtrar();
+});
+$('painel').addEventListener('input', e => {
+  if (e.target.id === 'fCidadeBusca') return filtrarListaCidades();
+  if (e.target.type === 'text' || e.target.type === 'number') debounce(filtrar)();
+});
+map.on('moveend', () => { if ($('fBounds').checked) { pagina = 0; atualizarVisiveis(); } });
+
+$('btnMandate').onclick = () => { aplicarFiltros(filtrosMandate()); filtrar(); };
+$('btnLimpar').onclick = () => { aplicarFiltros({}); filtrar(); };
+$('btnCidMandate').onclick = () => { marcar('fCidades', new Set(cidadesMandate())); filtrarListaCidades(); filtrar(); };
+$('btnCidTodas').onclick = () => { marcar('fCidades', new Set()); filtrarListaCidades(); filtrar(); };
+$('porPagina').onchange = () => { pagina = 0; renderTabela(); };
+$('btnCSV').onclick = exportarCSV;
+$('toggleFiltros').onclick = () => $('painel').classList.toggle('aberto');
+
+document.querySelector('thead').addEventListener('click', e => {
+  const th = e.target.closest('th[data-ord]');
+  if (!th) return;
+  const campo = th.dataset.ord;
+  ordem = { campo, dir: ordem.campo === campo ? -ordem.dir : (['cid', 'tipo', 'mod', 'preco', 'm2'].includes(campo) ? 1 : -1) };
+  store.set('ordem', ordem);
+  ordenar(); renderTabela();
+});
+
+$('pag').addEventListener('click', e => {
+  const b = e.target.closest('button[data-p]');
+  if (b) { pagina = +b.dataset.p; renderTabela(); }
+});
+
+$('tbody').addEventListener('click', e => {
+  const fav = e.target.closest('[data-fav]');
+  if (fav) {
+    const id = fav.dataset.fav;
+    favoritos.has(id) ? favoritos.delete(id) : favoritos.add(id);
+    store.set('favoritos', [...favoritos]);
+    fav.classList.toggle('on');
+    return;
+  }
+  if (e.target.closest('a')) return;
+  const tr = e.target.closest('tr[data-i]');
+  if (!tr) return;
+  const d = DADOS[+tr.dataset.i];
+  selecionado = d._i;
+  document.querySelectorAll('tbody tr.sel').forEach(r => r.classList.remove('sel'));
+  tr.classList.add('sel');
+  const m = marcadores.get(d._i);
+  if (m && cluster.hasLayer(m)) {
+    $('map').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    cluster.zoomToShowLayer(m, () => m.openPopup());
+  }
+});
+
+// ------------------------------------------------------------------ início
+aplicarFiltros(store.get('filtros', null) || filtrosMandate());
+filtrar();
+</script>
+</body>
+</html>
