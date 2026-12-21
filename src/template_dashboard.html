@@ -669,7 +669,9 @@ document.querySelector('thead').addEventListener('click', e => {
   const campo = th.dataset.ord;
   ordem = { campo, dir: ordem.campo === campo ? -ordem.dir : (['cid', 'tipo', 'mod', 'preco', 'm2'].includes(campo) ? 1 : -1) };
   store.set('ordem', ordem);
+  pagina = 0;  // a ordenação vale para todos os filtrados: volta para o início
   ordenar(); renderTabela();
+  document.querySelector('.tabela-wrap').scrollIntoView({ block: 'start', behavior: 'smooth' });
 });
 
 $('pag').addEventListener('click', e => {
