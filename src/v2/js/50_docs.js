@@ -137,6 +137,8 @@ const Docs = (() => {
   }
 
   // ------------------------------------------------------------------ interface
+  const CAMPOS_FALTANDO = { dividas: 'Dívidas (condomínio, IPTU)', ocupacao: 'Ocupação e posse', pagamento: 'Pagamento', penalidade: 'Desistência e penalidades' };
+  const corta = (s, n) => s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s;
   let d = null;
   const chave = (t) => `${d.id}|${t}`;
 
@@ -146,7 +148,7 @@ const Docs = (() => {
       <div class="callout info" style="margin-bottom:16px"><b>Como funciona:</b> envie a matrícula e o edital deste imóvel em PDF, Markdown (.md) ou texto.
         O texto é extraído e analisado <b>aqui no seu navegador</b> e fica salvo só neste computador. PDFs escaneados passam por OCR.
         A análise destaca trechos para você ler com atenção. Ela <b>não substitui</b> a leitura completa nem a orientação de um advogado.</div>
-      <div class="docs">${Object.keys(TIPOS).map(t => `<div class="card" id="doc-${t}"></div>`).join('')}</div>`;
+      <div class="docs-lista">${Object.keys(TIPOS).map(t => `<div class="card" id="doc-${t}"></div>`).join('')}</div>`;
     for (const t of Object.keys(TIPOS)) await renderTipo(t);
   }
 
@@ -178,32 +180,78 @@ const Docs = (() => {
       return;
     }
     const an = analisar(t, doc.texto), ordemN = { crit: 0, att: 1, ok: 2, inf: 3 };
-    const nCrit = an.achados.filter(a => a.nivel === 'crit').length, nAtt = an.achados.filter(a => a.nivel === 'att').length;
+    const R = t === 'matricula' ? Resumo.matricula(doc.texto) : Resumo.edital(doc.texto);
     const pouco = doc.texto.replace(/\s|— página —/g, '').length < 200 * (doc.paginas || 1);
     const rot = { crit: ['critical', '!', 'Crítico'], att: ['warning', '!', 'Atenção'], inf: ['info', 'i', 'Contexto'], ok: ['good', '✓', 'Positivo'] };
+    const selo = { critical: ['critical', '!', 'Ônus grave ativo'], warning: ['warning', '!', 'Pontos a verificar'], good: ['good', '✓', t === 'matricula' ? 'Sem ônus ativos' : 'Sem alertas fortes'] }[R.nivel];
+    const linhaPonto = (k, v) => `<div class="ponto"><dt>${k}</dt><dd>${v}</dd></div>`;
+    const stOnus = { ativo: '<span class="status critical"><i>!</i>ativo</span>', cancelado: '<span class="status good"><i>✓</i>cancelado</span>', extinto: '<span class="status good"><i>✓</i>extinto</span>' };
+
+    let corpoResumo = '';
+    if (t === 'matricula') {
+      corpoResumo = `
+        <dl class="pontos">
+          ${R.descricao ? linhaPonto('Imóvel', esc(R.descricao)) : ''}
+          ${R.numero || R.cart ? linhaPonto('Matrícula', `${R.numero ? 'nº ' + esc(R.numero) : ''}${R.cart ? ' · ' + esc(R.cart) : ''}`) : ''}
+          ${R.areas.length ? linhaPonto('Área', esc(R.areas.join(' · '))) + `<div class="ponto"><dt>Área no anúncio</dt><dd class="muted">Anúncio: ${d.apriv ? n1.format(d.apriv) + ' m² privativos' : 'área não informada'}. Diferenças grandes merecem atenção.</dd></div>` : ''}
+          ${linhaPonto('Proprietário atual', R.atual ? `<b>${esc(R.atual.pessoa)}</b> <span class="muted">(${R.atual.id}${R.atual.data ? ', ' + R.atual.data : ''})</span>` : '<span class="muted">não identificado automaticamente</span>')}
+        </dl>
+        ${R.donos.length ? `<h4 class="sec">Cadeia de proprietários</h4><ol class="cadeia">${R.donos.map(a => `<li><b>${esc(a.pessoa)}</b><span>${a.id}${a.data ? ' · ' + a.data : ''}${a.valor ? ' · ' + a.valor : ''} · ${a.tipo === 'consolidacao' ? 'consolidação' : 'transmissão'}</span></li>`).join('')}</ol>` : ''}
+        <h4 class="sec">Ônus e garantias</h4>
+        ${R.onus.length ? `<table class="v-tab onus"><tr><th>Ato</th><th>Tipo</th><th>Situação</th><th>Detalhe</th></tr>
+          ${R.onus.map(a => `<tr><td><b>${a.id}</b></td><td>${Resumo.NOME_TIPO[a.tipo]}</td><td>${stOnus[a.status]}</td>
+            <td class="det">${a.status === 'cancelado' ? `cancelado por ${a.canceladoPor}${a.provavel ? ' (provável: o cancelamento não cita o ato)' : ''}` : a.status === 'extinto' ? `extinta pela consolidação (${R.consol.id})` : esc(corta(a.corpo, 110))}</td></tr>`).join('')}</table>`
+        : '<p class="sub">Nenhum ônus ou garantia encontrado nos atos.</p>'}`;
+    } else {
+      const L = R.leitura;
+      const ordem = ['datas', 'preco', 'pagamento', 'caucao', 'comissao', 'dividas', 'ocupacao', 'estado', 'penalidade', 'preferencia', 'registro'];
+      corpoResumo = `<dl class="pontos">${ordem.filter(k => R.pontos[k]).map(k => linhaPonto(R.pontos[k].rot,
+        `${L[k] ? `<b>${esc(L[k])}</b>` : ''}<details class="fonte"><summary>${L[k] ? 'ver trecho' : esc(corta(R.pontos[k].frases[0], 120))}</summary>${R.pontos[k].frases.map(f => `<q>${esc(f)}</q>`).join('')}</details>`)).join('')}
+        ${ordem.filter(k => !R.pontos[k] && ['dividas', 'ocupacao', 'pagamento', 'penalidade'].includes(k)).map(k => linhaPonto(CAMPOS_FALTANDO[k], '<span class="muted">não encontrado no texto: confira manualmente</span>')).join('')}</dl>`;
+    }
+
     box.innerHTML = `
-      <div class="card-h"><h3>${info.nome}</h3>
-        ${nCrit ? `<span class="status critical"><i>!</i>${nCrit} ponto${nCrit > 1 ? 's' : ''} crítico${nCrit > 1 ? 's' : ''}</span>` : nAtt ? `<span class="status warning"><i>!</i>${nAtt} para verificar</span>` : '<span class="status good"><i>✓</i>nada crítico encontrado</span>'}</div>
+      <div class="card-h"><h3>${info.nome}</h3><span class="status ${selo[0]}"><i>${selo[1]}</i>${selo[2]}</span></div>
       <p class="muted" style="font-size:12px">${esc(doc.nome)} · ${doc.paginas ? doc.paginas + ' pág. · ' : ''}${doc.ocr ? 'texto por OCR · ' : ''}${n0.format(doc.texto.length)} caracteres · enviado em ${new Date(doc.data).toLocaleDateString('pt-BR')}</p>
       ${pouco && doc.formato === 'pdf' && !doc.ocr ? `<div class="callout warning" style="margin:8px 0">Este PDF tem pouco ou nenhum texto: provavelmente é <b>escaneado</b>. Rode o OCR para extrair o texto da imagem.
         <div style="margin-top:8px"><button class="btn sm prim" id="ocr-${t}">Rodar OCR agora</button> <span id="status-${t}" class="sub"></span></div></div>` : `<div id="status-${t}" class="sub"></div>`}
-      ${an.fatos.length ? `<div class="facts" style="margin:10px 0">${an.fatos.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-size:13px">${esc(v)}</b></div>`).join('')}</div>` : ''}
-      <h4 style="margin:14px 0 8px;font-size:13px">O que encontramos</h4>
-      <div class="achados">${an.achados.length ? an.achados.sort((a, b) => ordemN[a.nivel] - ordemN[b.nivel]).map(a => `
-        <details class="achado ${a.nivel}" ${a.nivel === 'crit' ? 'open' : ''}><summary class="h" style="cursor:pointer;list-style:none">
-          <span class="status ${rot[a.nivel][0]}"><i>${rot[a.nivel][1]}</i>${rot[a.nivel][2]}</span><b>${a.titulo}</b><small>${a.n}×</small></summary>
-          <p class="sub" style="font-size:12.5px;margin:6px 0 0">${a.dica}</p>${a.trechos.map(tr => `<q>${tr}</q>`).join('')}</details>`).join('')
-        : '<p class="sub">Nenhum dos termos monitorados apareceu. Ainda assim, leia o documento inteiro.</p>'}</div>
-      ${an.atos.length ? `<details style="margin-top:14px" open><summary style="cursor:pointer;font-weight:700;font-size:13px">Histórico de atos (${an.atos.length} registros/averbações)</summary>
-        <p class="muted" style="font-size:12px;margin:6px 0">R = registro (venda, alienação, penhora…). AV = averbação (alterações e cancelamentos). Leia em ordem: o último ato costuma mostrar a situação atual.</p>
-        <div class="atos">${an.atos.map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div></details>` : ''}
-      <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700;font-size:13px">Texto completo</summary>
-        <input type="search" id="busca-${t}" placeholder="Buscar no texto" style="margin:8px 0">
-        <div class="texto-doc" id="texto-${t}"></div></details>
-      <div style="display:flex;gap:6px;margin-top:14px;flex-wrap:wrap">
+      <div class="resumo-doc">
+        <div class="conclusao ${R.nivel}"><b>Em resumo</b><p>${esc(R.conclusao)}</p></div>
+        ${corpoResumo}
+      </div>
+      <div class="doc-cols">
+        <div>
+          <h4 class="sec">Trechos para conferir <small class="muted">(${an.achados.length})</small></h4>
+          <div class="achados">${an.achados.length ? an.achados.sort((a, b) => ordemN[a.nivel] - ordemN[b.nivel]).map(a => `
+            <details class="achado ${a.nivel}"><summary class="h" style="cursor:pointer;list-style:none">
+              <span class="status ${rot[a.nivel][0]}"><i>${rot[a.nivel][1]}</i>${rot[a.nivel][2]}</span><b>${a.titulo}</b><small>${a.n}×</small></summary>
+              <p class="sub" style="font-size:12.5px;margin:6px 0 0">${a.dica}</p>${a.trechos.map(tr => `<q>${tr}</q>`).join('')}</details>`).join('')
+            : '<p class="sub">Nenhum dos termos monitorados apareceu.</p>'}</div>
+        </div>
+        <div>
+          ${t === 'matricula' && R.atos.length ? `<h4 class="sec">Todos os atos (${R.atos.length})</h4>
+            <p class="muted" style="font-size:12px;margin:0 0 6px">R = registro (venda, garantia, penhora…). AV = averbação (alterações e cancelamentos).</p>
+            <div class="atos">${R.atos.map(a => `<div class="${a.canceladoPor || a.status === 'extinto' ? 'riscado' : ''}"><b>${a.id}</b><span><span class="tag">${Resumo.NOME_TIPO[a.tipo]}</span> ${esc(corta(a.corpo, 200))}</span></div>`).join('')}</div>` : ''}
+          <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;font-size:13px">Texto completo</summary>
+            <input type="search" id="busca-${t}" placeholder="Buscar no texto" style="margin:8px 0">
+            <div class="texto-doc" id="texto-${t}"></div></details>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:16px;flex-wrap:wrap;align-items:center">
+        <button class="btn sm prim" id="ia-${t}" title="Copia um pedido de análise + o texto do documento para colar no Claude, Gemini ou outro assistente">Copiar para análise com IA</button>
         <label class="btn sm">Substituir arquivo<input type="file" accept=".pdf,.md,.markdown,.txt" hidden id="file-${t}"></label>
         <button class="btn sm ghost" id="del-${t}">Remover</button>
+        <span class="muted" id="iaMsg-${t}" style="font-size:12px"></span>
       </div>`;
+    $('ia-' + t).onclick = async () => {
+      const txt = Resumo.prompt(t, doc.texto, d);
+      let ok = false;
+      try { await navigator.clipboard.writeText(txt); ok = true; } catch {
+        const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+        try { ok = document.execCommand('copy'); } catch {} ta.remove();
+      }
+      $('iaMsg-' + t).textContent = ok ? 'Copiado! Cole no assistente de IA de sua preferência. O documento só sai daqui se você colar.' : 'Não consegui copiar automaticamente.';
+    };
     const pintar = () => {
       const q = norm($('busca-' + t).value.trim());
       let html = esc(doc.texto);
