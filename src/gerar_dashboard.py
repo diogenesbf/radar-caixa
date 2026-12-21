@@ -308,9 +308,8 @@ def gerar_html(df: pd.DataFrame) -> None:
     dados_json = json.dumps(registros, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     meta_json = json.dumps(meta, ensure_ascii=False).replace("</", "<\\/")
 
-    def montar(template: Path, js: str, saida: Path, css: str = "") -> None:
+    def montar(template: Path, js: str, saida: Path) -> None:
         html = (template.read_text(encoding="utf-8")
-                .replace("/*__CSS__*/", css)
                 .replace("/*__DADOS__*/[]", dados_json)
                 .replace("/*__META__*/{}", meta_json)
                 .replace("/*__JS__*/", js))
@@ -322,7 +321,7 @@ def gerar_html(df: pd.DataFrame) -> None:
     # v2 (atual): JS dividido em módulos, concatenados em ordem alfabética
     js_v2 = "\n\n".join(f"// ===== {p.name}\n" + p.read_text(encoding="utf-8").replace("</script", "<\\/script")
                         for p in sorted((V2_DIR / "js").glob("*.js")))
-    montar(V2_DIR / "template.html", js_v2, OUTPUT_HTML, (V2_DIR / "estilo.css").read_text(encoding="utf-8"))
+    montar(V2_DIR / "template.html", js_v2, OUTPUT_HTML)
     # v1 (checkpoint): versão anterior, mantida com os mesmos dados
     montar(V1_DIR / "template_dashboard.html", (V1_DIR / "viabilidade.js").read_text(encoding="utf-8"),
            ROOT / "v1" / "index.html")

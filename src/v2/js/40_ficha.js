@@ -26,9 +26,8 @@ function renderFicha(id, aba) {
           <button class="btn sm" id="fProx" ${pos >= visiveis.length - 1 ? 'disabled' : ''} title="Próximo imóvel">▶</button>` : '<span class="muted">fora da lista filtrada</span>'}
       </div>
       <div class="ficha-head">
-        ${anel(d, 'lg')}
+        ${anel(d.score, 'lg')}
         <div class="t">
-          <span class="eyebrow">Imóvel nº ${d.id} · ${esc(d.mod)}</span>
           <h1>${esc(d.tipo)} em ${esc(titulo(d.bai) || titulo(d.cid))}</h1>
           <div class="end">${esc(d.end)} · ${esc(titulo(d.cid))}/${d.uf}</div>
           <div class="tags">
@@ -36,6 +35,7 @@ function renderFicha(id, aba) {
             <span class="tag brand">${esc(d.mod)}</span>
             ${d.fin ? '<span class="tag good">aceita financiamento</span>' : '<span class="tag">só à vista</span>'}
             ${d.int ? '<span class="tag accent">no seu mandate</span>' : ''}
+            <span class="tag">nº ${d.id}</span>
           </div>
         </div>
         <div class="preco">
@@ -111,7 +111,7 @@ function renderResumo(el, d) {
       <div>
         <div class="card">
           <div class="card-h"><h3>Score de oportunidade</h3>${riscoHTML(d.risco)}</div>
-          <div style="display:flex;gap:16px;align-items:center;margin-bottom:14px">${anel(d, 'lg')}
+          <div style="display:flex;gap:16px;align-items:center;margin-bottom:14px">${anel(d.score, 'lg')}
             <p class="sub" style="margin:0">${d.score >= 70 ? 'Vale estudar com prioridade.' : d.score >= 50 ? 'Pode valer, mas tem pontos fracos.' : 'Pouco atrativo com os dados atuais.'} O score resume os 4 critérios abaixo.</p></div>
           <div class="score-break">${comps.map(c => `
             <div class="it"><b>${c.k}</b><span class="tnum">${n1.format(c.v)} / ${c.max}</span>
@@ -121,9 +121,9 @@ function renderResumo(el, d) {
         <div class="card">
           <h3 style="margin-bottom:10px">Próximos passos</h3>
           <div class="proximos">
-            <a href="#/imovel/${d.id}/viabilidade"><span class="n">1</span><div><b>Viabilidade</b><br><small>TIR revenda ${pct(d.vTir, 0)} · lucro ${d.vLucro == null ? '–' : compacto(d.vLucro)}</small></div><span class="st status ${v.cls}"><i>${v.ic}</i>${v.txt}</span></a>
-            <a href="#/imovel/${d.id}/documentos"><span class="n">2</span><div><b>Matrícula e edital</b><br><small>Envie os PDFs para a análise automática</small></div><span class="st ${nd === 2 ? 'status good' : 'tag'}">${nd === 2 ? '<i>✓</i>' : ''}${nd}/2 enviados</span></a>
-            <a href="#/imovel/${d.id}/checklist"><span class="n">3</span><div><b>Checklist de verificação</b><br><small>O que conferir antes do lance</small></div><span class="st tag">${ck.feitos}/${ck.total}</span></a>
+            <a href="#/imovel/${d.id}/viabilidade"><span>📊</span><div><b>Viabilidade</b><br><small>TIR revenda ${pct(d.vTir, 0)} · lucro ${d.vLucro == null ? '–' : compacto(d.vLucro)}</small></div><span class="st status ${v.cls}"><i>${v.ic}</i>${v.txt}</span></a>
+            <a href="#/imovel/${d.id}/documentos"><span>📄</span><div><b>Matrícula e edital</b><br><small>Envie os PDFs para a análise automática</small></div><span class="st ${nd === 2 ? 'status good' : 'tag'}">${nd === 2 ? '<i>✓</i>' : ''}${nd}/2 enviados</span></a>
+            <a href="#/imovel/${d.id}/checklist"><span>✅</span><div><b>Checklist de verificação</b><br><small>O que conferir antes do lance</small></div><span class="st tag">${ck.feitos}/${ck.total}</span></a>
           </div>
         </div>
         <div class="card">

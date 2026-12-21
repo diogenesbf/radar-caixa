@@ -6,8 +6,7 @@ let map = null, cluster = null;
 const marcadores = new Map();
 
 function corDesc(v) {
-  // escala sequencial de um tom só (tinta de carimbo): quanto mais escuro, maior o desconto
-  if (v >= 50) return '#18216a'; if (v >= 40) return '#2e3a9e'; if (v >= 30) return '#5a65cc'; if (v > 0) return '#9aa1e6'; return '#b8bcb3';
+  if (v >= 50) return '#166534'; if (v >= 40) return '#16a34a'; if (v >= 30) return '#0e7490'; if (v > 0) return '#2563eb'; return '#94a3b8';
 }
 
 // ------------------------------------------------------------------ controles
@@ -117,7 +116,7 @@ function marcador(d) {
   const m = L.marker([d.lat, d.lng], { icon, title: nomeCurto(d) });
   m.bindPopup(() => `<div class="popup" style="min-width:220px">
       <b>${esc(nomeCurto(d))}</b><br><small>${esc(titulo(d.cid))}/${d.uf} · ${esc(d.end)}</small>
-      <div style="margin:6px 0;display:flex;gap:8px;align-items:center">${anel(d, 'sm')}
+      <div style="margin:6px 0;display:flex;gap:8px;align-items:center">${anel(d.score, 'sm')}
         <div><b style="font-size:15px;color:var(--ink)">${fmtR(d.preco)}</b>${d.desc ? ` <span class="tag good">-${n1.format(d.desc)}%</span>` : ''}<br>
         <small>TIR rev. ${pct(d.vTir, 0)} · risco ${RISCO_NOME[d.risco].toLowerCase()}</small></div></div>
       <a class="btn sm prim" href="#/imovel/${d.id}" style="color:#fff">Abrir ficha →</a></div>`, { maxWidth: 300 });
@@ -207,12 +206,12 @@ function renderTabela() {
   $('tbody').innerHTML = fatia.length ? fatia.map(d => `
     <tr data-id="${d.id}">
       <td><button class="star ${favoritos.has(idImovel(d)) ? 'on' : ''}" data-fav="${d.id}" title="Favoritar" aria-label="Favoritar">★</button></td>
-      <td class="num">${anel(d, 'sm')}</td>
+      <td class="num">${anel(d.score, 'sm')}</td>
       <td class="loc"><b>${esc(titulo(d.cid))}</b> <span class="tag">${d.uf}</span> ${d.int ? '<span class="tag accent">mandate</span>' : ''}<br>${esc(titulo(d.bai))}<small class="muted" title="${esc(d.end)}">${esc(d.end)}</small></td>
       <td>${esc(d.tipo)}${d.qto ? `<br><small class="muted">${d.qto} qto${d.vag ? ' · ' + d.vag + ' vaga' : ''}</small>` : ''}</td>
       <td class="num">${d.apriv ? n0.format(d.apriv) + ' m²' : '–'}</td>
       <td class="num"><b>${fmtR(d.preco)}</b><br><small class="muted">aval. ${compacto(d.aval || 0)}</small></td>
-      <td class="num disc">${d.desc ? '-' + n1.format(d.desc) + '%' : '–'}</td>
+      <td class="num disc" style="color:${corDesc(d.desc)}">${d.desc ? '-' + n1.format(d.desc) + '%' : '–'}</td>
       <td class="num">${d.vs == null ? '<small class="muted">sem comp.</small>' : `<span class="${d.vs < 0 ? 'vs-neg' : 'vs-pos'}">${d.vs < 0 ? '−' : '+'}${pct(Math.abs(d.vs), 0)}</span><br><small class="muted">${n0.format(d.m2)} R$/m²</small>`}</td>
       <td class="num"><b>${d.vTir == null ? '–' : pct(d.vTir, 0)}</b><br><small class="muted">${d.vLucro == null ? '' : compacto(d.vLucro)}</small></td>
       <td>${riscoHTML(d.risco)}</td>

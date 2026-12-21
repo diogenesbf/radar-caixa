@@ -72,7 +72,7 @@ const ViabUI = (() => {
   }
 
   const atualizarCabecalho = debounce(() => {
-    const r = document.querySelector('.ficha-head .score'); if (r) r.outerHTML = anel(d, 'lg');
+    const r = document.querySelector('.ficha-head .ring'); if (r) r.outerHTML = anel(d.score, 'lg');
   }, 200);
   function mudou() {
     analisarUm(d); marcarAnaliseSuja(); // as outras telas recalculam quando forem abertas

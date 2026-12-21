@@ -59,9 +59,9 @@ const Checklist = (() => {
           <div class="card">
             <h3>Atalhos</h3>
             <div class="proximos" style="margin-top:10px">
-              <a href="#/imovel/${d.id}/viabilidade"><span class="n">→</span><b>Simular viabilidade</b></a>
-              <a href="#/imovel/${d.id}/documentos"><span class="n">→</span><b>Analisar matrícula e edital</b></a>
-              ${d.lat ? `<a target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${d.lat},${d.lng}"><span class="n">↗</span><b>Street View da região</b></a>` : ''}
+              <a href="#/imovel/${d.id}/viabilidade"><span>📊</span><b>Simular viabilidade</b></a>
+              <a href="#/imovel/${d.id}/documentos"><span>📄</span><b>Analisar matrícula e edital</b></a>
+              ${d.lat ? `<a target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${d.lat},${d.lng}"><span>👀</span><b>Street View da região ↗</b></a>` : ''}
             </div>
           </div>
         </div>
