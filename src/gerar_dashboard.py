@@ -31,8 +31,8 @@ from filtrar_imoveis import ESTADOS, ROOT, DATA_DIR, carregar_todos, data_geraca
 from mandates import MANDATE
 
 CACHE_FILE = DATA_DIR / "cache_geocode.json"
-TEMPLATE = Path(__file__).resolve().parent / "template_dashboard.html"
-VIABILIDADE_JS = Path(__file__).resolve().parent / "viabilidade.js"
+V1_DIR = Path(__file__).resolve().parent / "v1"   # checkpoint (tag git v1)
+V2_DIR = Path(__file__).resolve().parent / "v2"   # versão atual
 OUTPUT_HTML = ROOT / "index.html"
 
 INTERVALO_NOMINATIM = 1.1  # política do OpenStreetMap: no máximo 1 requisição por segundo
@@ -308,13 +308,23 @@ def gerar_html(df: pd.DataFrame) -> None:
     dados_json = json.dumps(registros, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     meta_json = json.dumps(meta, ensure_ascii=False).replace("</", "<\\/")
 
-    html = (TEMPLATE.read_text(encoding="utf-8")
-            .replace("/*__DADOS__*/[]", dados_json)
-            .replace("/*__META__*/{}", meta_json)
-            .replace("/*__VIABILIDADE_JS__*/", VIABILIDADE_JS.read_text(encoding="utf-8")))
-    OUTPUT_HTML.write_text(html, encoding="utf-8")
-    print(f"\nDashboard gerado em: {OUTPUT_HTML} ({len(registros)} imóveis, "
-          f"{OUTPUT_HTML.stat().st_size / 1e6:.1f} MB)")
+    def montar(template: Path, js: str, saida: Path) -> None:
+        html = (template.read_text(encoding="utf-8")
+                .replace("/*__DADOS__*/[]", dados_json)
+                .replace("/*__META__*/{}", meta_json)
+                .replace("/*__JS__*/", js))
+        saida.parent.mkdir(parents=True, exist_ok=True)
+        saida.write_text(html, encoding="utf-8")
+        print(f"Gerado: {saida.relative_to(ROOT)} ({saida.stat().st_size / 1e6:.1f} MB)")
+
+    print(f"\n{len(registros)} imóveis no dashboard")
+    # v2 (atual): JS dividido em módulos, concatenados em ordem alfabética
+    js_v2 = "\n\n".join(f"// ===== {p.name}\n" + p.read_text(encoding="utf-8").replace("</script", "<\\/script")
+                        for p in sorted((V2_DIR / "js").glob("*.js")))
+    montar(V2_DIR / "template.html", js_v2, OUTPUT_HTML)
+    # v1 (checkpoint): versão anterior, mantida com os mesmos dados
+    montar(V1_DIR / "template_dashboard.html", (V1_DIR / "viabilidade.js").read_text(encoding="utf-8"),
+           ROOT / "v1" / "index.html")
 
 
 if __name__ == "__main__":
