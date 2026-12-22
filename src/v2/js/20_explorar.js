@@ -41,7 +41,7 @@ function lerFiltros() {
     busca: $('fBusca').value, fav: $('fFav').checked, bounds: $('fBounds').checked,
     uf: (document.querySelector('input[name=uf]:checked') || {}).value || '',
     fin: (document.querySelector('input[name=fin]:checked') || {}).value || '',
-    cidades: checados('fCidades'), tipos: checados('fTipos'), mods: checados('fMods'), prec: checados('fPrec'), risco: checados('fRisco'),
+    cidades: checados('fCidades'), bairros: [...bairrosSel], tipos: checados('fTipos'), mods: checados('fMods'), prec: checados('fPrec'), risco: checados('fRisco'),
   };
   NUMS.forEach(id => f[id] = num(id));
   return f;
@@ -52,9 +52,11 @@ function aplicarFiltros(f) {
   $$('input[name=uf]').forEach(i => i.checked = i.value === (f.uf || ''));
   $$('input[name=fin]').forEach(i => i.checked = i.value === (f.fin || ''));
   marcar('fCidades', new Set(f.cidades || [])); marcar('fTipos', new Set(f.tipos || []));
+  bairrosSel = new Set(f.bairros || []); $('fBairroBusca').value = '';
   marcar('fMods', new Set(f.mods || [])); marcar('fPrec', new Set(f.prec || Object.keys(PREC))); marcar('fRisco', new Set(f.risco || []));
   NUMS.forEach(id => $(id).value = f[id] ?? '');
   filtrarListaCidades();
+  renderBairros();
 }
 
 function cidadesMandate() {
@@ -69,6 +71,43 @@ const filtrosMandate = () => ({
   cidades: cidadesMandate(), mods: M.modalidades || [], fPrecoMin: M.preco_min, fPrecoMax: M.preco_max,
   fDescMin: M.desconto_min, fin: M.somente_financiamento ? 'sim' : '',
 });
+
+// ------------------------------------------------------------------ bairros
+// Chave "UF|CIDADE|BAIRRO". A seleção fica num Set (a lista na tela é só uma janela sobre ela).
+const baiKey = d => `${d.uf}|${d.cid}|${d.bai}`;
+const baiCount = contar(d => d.bai ? baiKey(d) : '');
+delete baiCount[''];
+let bairrosSel = new Set();
+const LIMITE_BAIRROS = 300;
+
+function cidadesMarcadas() { return new Set(checados('fCidades')); }
+
+// Mantém só bairros de cidades marcadas (quando há cidade marcada) e do estado escolhido
+function podarBairros() {
+  const cids = cidadesMarcadas(), uf = (document.querySelector('input[name=uf]:checked') || {}).value || '';
+  bairrosSel = new Set([...bairrosSel].filter(k => {
+    const [u, c] = k.split('|');
+    return (!uf || u === uf) && (!cids.size || cids.has(u + '|' + c));
+  }));
+}
+
+function renderBairros() {
+  const cids = cidadesMarcadas(), uf = (document.querySelector('input[name=uf]:checked') || {}).value || '';
+  const q = norm($('fBairroBusca').value);
+  let cand = Object.keys(baiCount).filter(k => {
+    const [u, c, b] = k.split('|');
+    return (!uf || u === uf) && (!cids.size || cids.has(u + '|' + c)) && (!q || norm(b).includes(q));
+  });
+  cand.sort((a, b) => (bairrosSel.has(b) - bairrosSel.has(a)) || baiCount[b] - baiCount[a] || a.localeCompare(b));
+  const total = cand.length, varias = cids.size !== 1;
+  cand = cand.slice(0, LIMITE_BAIRROS);
+  $('fBairros').innerHTML = cand.length ? cand.map(k => {
+    const [u, c, b] = k.split('|');
+    return `<label class="chk"><input type="checkbox" value="${esc(k)}" ${bairrosSel.has(k) ? 'checked' : ''}> ${esc(titulo(b))}${varias ? ` <span class="uf">${esc(titulo(c))}</span>` : ''}<small>${baiCount[k]}</small></label>`;
+  }).join('') + (total > cand.length ? `<p class="muted" style="font-size:12px;margin:6px 0">Mostrando ${cand.length} de ${total}. Marque uma cidade ou busque pelo nome.</p>` : '')
+    : '<p class="muted" style="font-size:12px;margin:6px 0">Nenhum bairro encontrado.</p>';
+  $('cntBairros').textContent = bairrosSel.size ? `(${bairrosSel.size} marcado${bairrosSel.size > 1 ? 's' : ''})` : '';
+}
 
 function filtrarListaCidades() {
   const q = norm($('fCidadeBusca').value), uf = (document.querySelector('input[name=uf]:checked') || {}).value || '';
@@ -128,6 +167,7 @@ function marcador(d) {
 function passa(d, f, ctx) {
   if (f.uf && d.uf !== f.uf) return false;
   if (ctx.cidades.size && !ctx.cidades.has(cidKey(d))) return false;
+  if (ctx.bairros.size && !ctx.bairros.has(baiKey(d))) return false;
   if (ctx.tipos.size && !ctx.tipos.has(d.tipo)) return false;
   if (ctx.mods.size && !ctx.mods.has(d.mod)) return false;
   if (ctx.risco.size && !ctx.risco.has(d.risco)) return false;
@@ -153,7 +193,7 @@ function passa(d, f, ctx) {
 function filtrar({ ajustarMapa = true } = {}) {
   const f = lerFiltros();
   store.set('filtros', f);
-  const ctx = { cidades: new Set(f.cidades), tipos: new Set(f.tipos), mods: new Set(f.mods), prec: new Set(f.prec),
+  const ctx = { cidades: new Set(f.cidades), bairros: new Set(f.bairros), tipos: new Set(f.tipos), mods: new Set(f.mods), prec: new Set(f.prec),
     risco: new Set(f.risco), termos: norm(f.busca).split(/\s+/).filter(Boolean) };
   filtrados = DADOS.filter(d => passa(d, f, ctx));
   if (map) {
@@ -162,7 +202,7 @@ function filtrar({ ajustarMapa = true } = {}) {
     cluster.addLayers(ms);
     if (ajustarMapa && !f.bounds && ms.length) map.fitBounds(L.latLngBounds(ms.map(m => m.getLatLng())), { padding: [30, 30], maxZoom: 13 });
   }
-  $('cntLocal').textContent = (f.uf || f.cidades.length) ? `${f.uf || ''}${f.cidades.length ? ' · ' + f.cidades.length + ' cid.' : ''}` : '';
+  $('cntLocal').textContent = (f.uf || f.cidades.length || f.bairros.length) ? `${f.uf || ''}${f.cidades.length ? ' · ' + f.cidades.length + ' cid.' : ''}${f.bairros.length ? ' · ' + f.bairros.length + ' bairro' + (f.bairros.length > 1 ? 's' : '') : ''}` : '';
   pagina = 0;
   atualizarVisiveis();
 }
@@ -248,17 +288,24 @@ function ligarEventosExplorar() {
   const deb = debounce(() => filtrar());
   $('painel').addEventListener('change', e => {
     if (e.target.id === 'fBounds') { atualizarVisiveis(); store.set('filtros', lerFiltros()); return; }
+    if (e.target.closest('#fBairros')) {
+      e.target.checked ? bairrosSel.add(e.target.value) : bairrosSel.delete(e.target.value);
+      $('cntBairros').textContent = bairrosSel.size ? `(${bairrosSel.size} marcado${bairrosSel.size > 1 ? 's' : ''})` : '';
+    }
     if (e.target.name === 'uf') filtrarListaCidades();
-    if (e.target.id !== 'fCidadeBusca') filtrar();
+    if (e.target.name === 'uf' || e.target.closest('#fCidades')) { podarBairros(); renderBairros(); }
+    if (!['fCidadeBusca', 'fBairroBusca'].includes(e.target.id)) filtrar();
   });
   $('painel').addEventListener('input', e => {
     if (e.target.id === 'fCidadeBusca') return filtrarListaCidades();
+    if (e.target.id === 'fBairroBusca') return renderBairros();
     if (['text', 'number', 'search'].includes(e.target.type)) deb();
   });
   $('btnMandate').onclick = () => { aplicarFiltros(filtrosMandate()); filtrar(); };
   $('btnLimpar').onclick = () => { aplicarFiltros({}); filtrar(); };
-  $('btnCidMandate').onclick = () => { marcar('fCidades', new Set(cidadesMandate())); filtrarListaCidades(); filtrar(); };
-  $('btnCidTodas').onclick = () => { marcar('fCidades', new Set()); filtrarListaCidades(); filtrar(); };
+  $('btnCidMandate').onclick = () => { marcar('fCidades', new Set(cidadesMandate())); filtrarListaCidades(); podarBairros(); renderBairros(); filtrar(); };
+  $('btnCidTodas').onclick = () => { marcar('fCidades', new Set()); filtrarListaCidades(); renderBairros(); filtrar(); };
+  $('btnBaiLimpar').onclick = () => { bairrosSel.clear(); renderBairros(); filtrar(); };
   $('porPagina').onchange = () => { pagina = 0; renderTabela(); };
   $('btnCSV').onclick = exportarCSV;
   $('btnMenu').onclick = () => $('painel').classList.toggle('aberto');
