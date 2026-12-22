@@ -171,7 +171,17 @@ mark.crit { background: #ffc9c9; } mark.att { background: #ffe58a; } mark.inf { 
 .cid-alt:hover { border-color: var(--brand); }
 .cid-alt .pos { font-weight: 800; color: var(--ink-3); }
 .cid-alt small { display: block; color: var(--ink-2); }
-@media (max-width: 860px) { .cid-rec-corpo { grid-template-columns: 1fr; } }
+/* itens de grid podem encolher (senão o conteúdo sem quebra estoura a largura do celular) */
+.grid > *, .cid-rec-corpo > *, .ficha-cols > *, .op-grid > * { min-width: 0; }
+@media (max-width: 860px) {
+  .cid-rec-corpo { grid-template-columns: 1fr; }
+  .logo { font-size: 0; gap: 0; }               /* no celular fica só o ícone */
+  .topbar .sp { display: none; }
+  .nav { flex: 1; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { white-space: nowrap; }
+  .op-grid { grid-template-columns: 1fr; }
+}
 
 /* =========================================================================== explorar */
 .explorar { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 60px); }
